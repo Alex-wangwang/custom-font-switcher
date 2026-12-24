@@ -3,15 +3,18 @@
 # metricsfix.sh —— 让默认 sans-serif 槽位沿用原厂字体的垂直度量
 #
 # 背景：CFS 卸载/挂载字体时是把导入字体重叠到槽位上。字体自带的 hhea/OS-2
-# 垂直度量可能与目标槽位原厂字体不同。HyperOS 的状态栏时钟使用默认
-# sans-serif（MiSansVF_Overlay → theme_webview/Roboto-Regular），换字体后
-# 时钟会整体上移/下移。
+# 和 head 外框可能与目标槽位原厂字体不同。HyperOS 状态栏时钟使用
+# MitypeVF，网速/默认 UI 使用 MiSansVF_Overlay，换字体后会整体上移/下移。
 #
 # 做法：
 #   1. 在字体还没挂载时，记录默认 sans-serif（fonts.xml 里 400/500 字重）
 #      以及 HyperOS 状态栏/数字回退字体（MitypeVF、MiSansLatinVF 等）的原厂度量；
 #   2. 应用字体时，只为这些槽位生成一份“目标度量”的字体副本；
 #   3. 计划里这些槽位改挂副本，其余槽位仍然挂原字体。
+#
+# 注意：Android 的 FontMetrics.top/bottom 会用到 head.yMin/yMax，只同步
+# hhea/OS-2 不够。导入字体自己的 head 外框通常比原厂大（例如 -452..974），
+# TextView 居中后仍会把文字向上推。所以 head.yMin/yMax 也必须一起复制。
 #
 # 默认开启，settings.conf 里 metrics_align=0 可关闭。
 # ===========================================================================
@@ -73,6 +76,7 @@ _mf_table_off() {
 
 mf_read_metrics() {
   local f="$1" magic head_off hhea_off os2_off upem asc desc gap ta td tg wa wd fs use
+  local hmin hmax
   [ -f "$f" ] || return 1
   magic=$(od -An -tx1 -j 0 -N 4 "$f" 2>/dev/null | tr -d ' \n')
   case "$magic" in 74746366) return 1 ;; esac
@@ -89,9 +93,11 @@ mf_read_metrics() {
   wa=$(_mf_u16be "$f" $(( os2_off + 74 ))) || return 1
   wd=$(_mf_u16be "$f" $(( os2_off + 76 ))) || return 1
   fs=$(_mf_u16be "$f" $(( os2_off + 62 ))) || return 1
+  hmin=$(_mf_s16 "$(_mf_u16be "$f" $(( head_off + 38 )))") || return 1
+  hmax=$(_mf_s16 "$(_mf_u16be "$f" $(( head_off + 42 )))") || return 1
   use=$(( (fs >> 7) & 1 ))
-  printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s' \
-    "$upem" "$asc" "$desc" "$gap" "$ta" "$td" "$tg" "$wa" "$wd" "$use"
+  printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s' \
+    "$upem" "$asc" "$desc" "$gap" "$ta" "$td" "$tg" "$wa" "$wd" "$use" "$hmin" "$hmax"
 }
 
 _mf_xml_files() {
@@ -260,9 +266,11 @@ _mf_w16() {
 
 _mf_patch_metrics() {
   local f="$1" a="$2" d="$3" g="$4" ta="$5" td="$6" tg="$7" wa="$8" wd="$9" use="${10}"
-  local hhea_off os2_off fs
+  local hmin="${11}" hmax="${12}"
+  local hhea_off os2_off head_off fs
   hhea_off=$(_mf_table_off "$f" hhea) || return 1
   os2_off=$(_mf_table_off "$f" "OS/2") || return 1
+  head_off=$(_mf_table_off "$f" head) || return 1
   { _mf_w16 "$a"; _mf_w16 "$d"; _mf_w16 "$g"; } \
     | dd of="$f" bs=1 seek=$(( hhea_off + 4 )) conv=notrunc 2>/dev/null || return 1
   fs=$(_mf_u16be "$f" $(( os2_off + 62 ))) || return 1
@@ -275,19 +283,28 @@ _mf_patch_metrics() {
     | dd of="$f" bs=1 seek=$(( os2_off + 62 )) conv=notrunc 2>/dev/null || return 1
   { _mf_w16 "$ta"; _mf_w16 "$td"; _mf_w16 "$tg"; _mf_w16 "$wa"; _mf_w16 "$wd"; } \
     | dd of="$f" bs=1 seek=$(( os2_off + 68 )) conv=notrunc 2>/dev/null || return 1
+  { _mf_w16 "$hmin"; } \
+    | dd of="$f" bs=1 seek=$(( head_off + 38 )) conv=notrunc 2>/dev/null || return 1
+  { _mf_w16 "$hmax"; } \
+    | dd of="$f" bs=1 seek=$(( head_off + 42 )) conv=notrunc 2>/dev/null || return 1
   return 0
 }
 
 _mf_variant_for_target() {
   local sel="$1" tu="$2" ta="$3" td="$4" tg="$5" tta="$6" ttd="$7" ttg="$8" twa="$9" twd="${10}" tuse="${11}"
-  local src="$MF_LIB/$sel.ttf" sm su sa sd sg sta std stg swa swd suse
-  local na nd ng nta ntd ntg nwa nwd sig var tmp size free need check
+  local thmin="${12}" thmax="${13}"
+  local src="$MF_LIB/$sel.ttf" sm su sa sd sg sta std stg swa swd suse shmin shmax
+  local na nd ng nta ntd ntg nwa nwd nhmin nhmax sig var tmp size free need check
   [ -f "$src" ] || return 1
   case "$tuse" in 0|1) ;; *) return 1 ;; esac
   sm=$(mf_read_metrics "$src") || return 1
-  IFS='|' read -r su sa sd sg sta std stg swa swd suse <<EOF
+  IFS='|' read -r su sa sd sg sta std stg swa swd suse shmin shmax <<EOF
 $sm
 EOF
+  # 旧版 targets 没有 head 字段时，保持旧行为（不覆盖 head），避免升级途中
+  # 在首次重启前误生成缺字段变体。
+  [ -n "$thmin" ] || thmin="$shmin"
+  [ -n "$thmax" ] || thmax="$shmax"
   na=$(_mf_scale "$ta" "$su" "$tu") || return 1
   nd=$(_mf_scale "$td" "$su" "$tu") || return 1
   ng=$(_mf_scale "$tg" "$su" "$tu") || return 1
@@ -296,13 +313,16 @@ EOF
   ntg=$(_mf_scale "$ttg" "$su" "$tu") || return 1
   nwa=$(_mf_scale "$twa" "$su" "$tu") || return 1
   nwd=$(_mf_scale "$twd" "$su" "$tu") || return 1
+  nhmin=$(_mf_scale "$thmin" "$su" "$tu") || return 1
+  nhmax=$(_mf_scale "$thmax" "$su" "$tu") || return 1
   if [ "$sa" = "$na" ] && [ "$sd" = "$nd" ] && [ "$sg" = "$ng" ] \
      && [ "$sta" = "$nta" ] && [ "$std" = "$ntd" ] && [ "$stg" = "$ntg" ] \
-     && [ "$swa" = "$nwa" ] && [ "$swd" = "$nwd" ] && [ "$suse" = "$tuse" ]; then
+     && [ "$swa" = "$nwa" ] && [ "$swd" = "$nwd" ] && [ "$suse" = "$tuse" ] \
+     && [ "$shmin" = "$nhmin" ] && [ "$shmax" = "$nhmax" ]; then
     return 2
   fi
-  sig=$(printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s' \
-        "$su" "$na" "$nd" "$ng" "$nta" "$ntd" "$ntg" "$nwa" "$nwd" "$tuse" \
+  sig=$(printf 'v2|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s' \
+        "$su" "$na" "$nd" "$ng" "$nta" "$ntd" "$ntg" "$nwa" "$nwd" "$tuse" "$nhmin" "$nhmax" \
         | md5sum 2>/dev/null | awk '{ printf "%s", substr($1, 1, 12) }')
   [ -n "$sig" ] || return 1
   var="$MF_METRICS_DIR/$sel.$sig.ttf"
@@ -320,12 +340,12 @@ EOF
   fi
   tmp="$var.tmp.$$"
   cp -f "$src" "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
-  if ! _mf_patch_metrics "$tmp" "$na" "$nd" "$ng" "$nta" "$ntd" "$ntg" "$nwa" "$nwd" "$tuse"; then
+  if ! _mf_patch_metrics "$tmp" "$na" "$nd" "$ng" "$nta" "$ntd" "$ntg" "$nwa" "$nwd" "$tuse" "$nhmin" "$nhmax"; then
     rm -f "$tmp" 2>/dev/null
     return 1
   fi
   check=$(mf_read_metrics "$tmp") || { rm -f "$tmp" 2>/dev/null; return 1; }
-  if [ "$check" != "$su|$na|$nd|$ng|$nta|$ntd|$ntg|$nwa|$nwd|$tuse" ]; then
+  if [ "$check" != "$su|$na|$nd|$ng|$nta|$ntd|$ntg|$nwa|$nwd|$tuse|$nhmin|$nhmax" ]; then
     rm -f "$tmp" 2>/dev/null
     return 1
   fi
@@ -340,7 +360,7 @@ EOF
 
 mf_rewrite_plan() {
   local sel="$1" plan="$2" tmp line role rel src base newline real var rc fid slot_link
-  local treal tnames t_upem t_a t_d t_g t_ta t_td t_tg t_wa t_wd t_use
+  local treal tnames t_upem t_a t_d t_g t_ta t_td t_tg t_wa t_wd t_use t_hmin t_hmax
   [ "${MF_SKIP_VARIANTS:-0}" = 1 ] && return 0
   _mf_enabled || return 0
   [ -s "$plan" ] || return 0
@@ -368,7 +388,7 @@ mf_rewrite_plan() {
       slot_link=0
       [ -L "${MF_FSROOT}/$rel" ] && slot_link=1
       real=""
-      while IFS='|' read -r treal tnames t_upem t_a t_d t_g t_ta t_td t_tg t_wa t_wd t_use; do
+      while IFS='|' read -r treal tnames t_upem t_a t_d t_g t_ta t_td t_tg t_wa t_wd t_use t_hmin t_hmax; do
         case "$treal" in \#*|"") continue ;; esac
         case "$tnames" in
           *" $base "*) ;;
@@ -378,7 +398,7 @@ mf_rewrite_plan() {
         [ -n "$real" ] || continue
         [ "$real" = "$treal" ] || continue
         var=$(_mf_variant_for_target "$fid" "$t_upem" "$t_a" "$t_d" "$t_g" \
-              "$t_ta" "$t_td" "$t_tg" "$t_wa" "$t_wd" "$t_use")
+              "$t_ta" "$t_td" "$t_tg" "$t_wa" "$t_wd" "$t_use" "$t_hmin" "$t_hmax")
         rc=$?
         if [ "$rc" = 0 ] && [ -n "$var" ]; then
           newline="$role $rel $var"

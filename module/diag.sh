@@ -4497,12 +4497,12 @@ kit_report() {
   done
   echo
   echo "  ── 度量对齐（metricsfix）──"
-  if [ -s "$LIBROOT/.metrics/targets" ]; then
-    sed 's/^/    /' "$LIBROOT/.metrics/targets" 2>/dev/null | head -n 40
+  if [ -s "$LIB/.metrics/targets" ]; then
+    sed 's/^/    /' "$LIB/.metrics/targets" 2>/dev/null | head -n 40
   else
     echo "    （没有 .metrics/targets；metrics_align=$(cfg_get metrics_align 1 2>/dev/null)）"
   fi
-  for _m20 in "$LIBROOT/.metrics"/*.ttf; do
+  for _m20 in "$LIB/.metrics"/*.ttf; do
     [ -f "$_m20" ] || continue
     echo "    变体: ${_m20##*/}  $(stat -c '%s' "$_m20" 2>/dev/null) 字节"
   done
