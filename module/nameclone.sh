@@ -1,10 +1,21 @@
 #!/system/bin/sh
+LIBROOT="${LIBROOT:-${LIB:-/data/adb/custom_font_lib}}"
+LIBROOT="${LIBROOT:-/data/adb/custom_font_lib}"
+LIB="$LIBROOT/fonts"
+FONTDIR="$LIBROOT/fonts"
+BUILTINDIR="$LIBROOT/builtin"
+CLOCKDIR="$LIBROOT/clock"
+CACHEDIR="$LIBROOT/cache"
+STATEDIR="$LIBROOT/state"
+BACKUPDIR="$LIBROOT/backup"
+WORKDIR="$LIBROOT/work"
+LOGDIR="$STATEDIR/logs"
 # 同名克隆：把【目标的 name 表】装到【我们的字体】上
 #   = 字形是你的字体、对外自称是目标字体（例如 Google Sans）
 #
 # 为什么要它（真机结论）：GMS 会核对字体身份（家族名）。直接挂我们的原件，GMS 一看名字不对
-#   就不认 / 自己再下一份 → 商店始终是 Google Sans。参考实现就是靠 "identity-compatible clone"
-#   （copy_target_names）解决这一步的。
+#   就不认 / 自己再下一份 → 商店始终是 Google Sans。
+#   所以这里做 "identity-compatible clone"：字形用我们的，name 表用目标的。
 #
 # 做法（极小改动，不重建整个字体）：
 #   ① 取出目标字体的 name 表字节；
@@ -16,8 +27,7 @@
 #   sh nameclone.sh clone <我们的字体> <目标字体> <输出文件>
 #   sh nameclone.sh families <字体>
 #   sh nameclone.sh verify <克隆体> <目标字体>
-LIB=${LIB:-/data/adb/custom_font_lib}
-LOG="$LIB/.nameclone.log"
+LOG="$STATEDIR/nameclone.log"
 mkdir -p "$LIB" 2>/dev/null
 tmo() {
   # 给可能卡住的系统命令加超时。三层，从最可靠到最保守：

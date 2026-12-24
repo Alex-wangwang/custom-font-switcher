@@ -10,16 +10,27 @@
 #  SystemUI 反复异常、手机基本没法用。这类字体一律不碰。
 # ===========================================================================
 # 荣耀 MagicOS：主字体与全部可变字体（VF）
-HnFont.ttf
-HnEmoji.ttf
-EmojiIcon.otf
-HONORSansVFCondensed.ttf
-HONORSansVFConItalic.ttf
-HONORSansVFArabic.ttf
-HONORSansVFArabicUI.ttf
+# 注：HnEmoji / EmojiIcon / NotoSansSymbols 这类名字本身会被 _role_set
+#     判成 sym（符号/Emoji），默认永不替换；不需要在保护名单里重复写。
+# HnFont 也在 _role_set 里按 *hnfont* 归为 sym，不再重复列。
+# HONORSansVFCondensed/ConItalic/Arabic 已在静态化 fonts.xml 中映射到 CN/TC，
+# 不再需要 protect；普通系统换窄体/阿拉伯，荣耀也换。
 RobotoFlex-Regular.ttf
 # 三星（真机反馈 2026-10-25）：某些三星自家 app 的定位/图标字形在这两个字体里，
-# 换掉就会出现"没有图标 / 一个方框"。显式列入永不替换。
-SamsungColorEmoji.ttf
-NotoSansSymbols-Regular-Subsetted2.ttf
-NotoSansSymbols-Regular-Subsetted.ttf
+# 换掉就会出现"没有图标 / 一个方框"。SamsungColorEmoji 由 sym 规则兜底；
+# 两个 NotoSansSymbols 也由 sym 规则兜底，不再重复列出。
+# 2026-12-09：Honor 主中文四号不再列入永不替换。
+#   原因：MagicOS 的中文主字体就是这四个，拦住后计划里中文槽位为 0，
+#   表现为系统界面/部分 App 生效、其它 App 和 WebView 仍是原字体。
+#   风险：选中字体若是静态字体，仍可能因为 fonts.xml 的 supportedAxes 触发
+#   SystemUI 异常；静态字体请先备份/确认能进安全模式，优先用 VF 中文字体。
+# HONORSansVFCN.ttf
+# HONORSansVFItalic.ttf
+# HONORSansVFNormal.ttf
+# HONORSansVFTC.ttf
+# HyperOS 4 新增的特定文字 VF：用户字体通常没有这些字形，避免变方框
+MiSansMyanmarVF.ttf
+MiSansTamilVF.ttf
+MiSansTeluguVF.ttf
+MiSansThaiVF.ttf
+MiSansTibetanVF.ttf

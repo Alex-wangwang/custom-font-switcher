@@ -14,7 +14,7 @@
 
 MODDIR=$(cd "$(dirname "$0")" && pwd)
 . "$MODDIR/common.sh"
-TMP="$LIB/.update"
+TMP="$STATEDIR/update"
 mkdir -p "$TMP" 2>/dev/null
 STATE="$TMP/state"      # 进度状态文件，WebUI 会轮询它画进度条
 
@@ -92,11 +92,11 @@ jnum() { tr -d '\r\n' < "$2" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\([0-9
 # 为什么必须这么干：module.prop 里的 updateJson 是**随模块发出去的** ——
 #   已经装了旧版的人，那份文件永远指着老地址。只改 module.prop 救不了他们。
 #   而且 jsDelivr 的 @main 别名缓存 purge 不掉：v1.2.5 发布 3 小时后
-#   它仍返回 v1.2.0，用户看到"已是最新"（真机实测，作者手动 purge 才跳过去）。
+#   它仍返回 v1.2.0，用户看到"已是最新"（真机实测，开发者手动 purge 才跳过去）。
 #
 # 顺序：先快后稳 ——
-#   ① module.prop 配的（v1.2.6 起 = 作者 Worker，一改就生效）
-#   ② 作者 Worker 固定地址（老 module.prop 没有这条，靠它兜底）
+#   ① module.prop 配的（v1.2.6 起 = 开发者 Worker，一改就生效）
+#   ② 开发者 Worker 固定地址（老 module.prop 没有这条，靠它兜底）
 #   ③ jsDelivr（老地址，缓存慢但一般能通）
 #   ④ raw.githubusercontent.com（最权威，国内常连不上，放最后）
 # 只要有一条返回了**更大的 versionCode**，就用它的整份数据。
@@ -110,6 +110,7 @@ _read_json() {   # $1=json 文件；把五个字段填进全局
   ZIP_URL=$(jstr zipUrl "$1")
   LOG_URL=$(jstr changelog "$1")
   SHA=$(jstr sha256 "$1")
+  ALIYUN_ZIP_URL=$(jstr aliyunZipUrl "$1")
 }
 
 # 试一个地址：成功就写进 $2，并把字段填好
@@ -138,7 +139,7 @@ load_json() {
   # 本模块的仓库名（用于 Worker 和 raw 两个地址）
   repo="$UPD_REPO"
 
-  NEW_VER=""; NEW_CODE=""; ZIP_URL=""; LOG_URL=""; SHA=""
+  NEW_VER=""; NEW_CODE=""; ZIP_URL=""; LOG_URL=""; SHA=""; ALIYUN_ZIP_URL=""
   _BEST=""; _BEST_SRC=""
 
   # 依次尝试；记下 versionCode 最大的那个
@@ -160,9 +161,10 @@ load_json() {
         ZIP_URL=$(jstr zipUrl "$TMP/update.json")
         LOG_URL=$(jstr changelog "$TMP/update.json")
         SHA=$(jstr sha256 "$TMP/update.json")
+        ALIYUN_ZIP_URL=$(jstr aliyunZipUrl "$TMP/update.json")
       fi
       # ★ 2026-10-16：**够新就停**。
-      #   每个不可达地址要等满 fetch 的超时（20 秒），而作者自己的 Worker
+      #   每个不可达地址要等满 fetch 的超时（20 秒），而开发者自己的 Worker
       #   （workers.dev 域名）在部分网络下完全连不上 —— 依次全试最坏 4×20=80 秒，
       #   用户会以为界面卡死。
       #   一旦某个地址给出的版本**已经比本地新**，"有更新"这个结论就拿到了，
@@ -280,7 +282,7 @@ case "${1:-check}" in
     printf 'stage=download\ncur=0\ntotal=0\nmsg=正在准备下载\npid=0\n' > "$STATE" 2>/dev/null
     # setsid：让 worker 脱离当前会话，WebUI 那边断开也不会把它带走
     _ss=""; command -v setsid >/dev/null 2>&1 && _ss=setsid
-    ( $_ss sh "$MODDIR/update.sh" install "${2:-}" >> "$TMP/worker.log" 2>&1 < /dev/null; echo $? > "$TMP/worker.rc" ) >/dev/null 2>&1 &
+    ( $_ss sh "$MODDIR/update.sh" install "${2:-}" "${3:-}" >> "$TMP/worker.log" 2>&1 < /dev/null; echo $? > "$TMP/worker.rc" ) >/dev/null 2>&1 &
     # ★ 立刻把 **worker 自己的 pid** 写进 state。
     #   不能写 installbg 自己的 $$：那个进程马上就退出了，installstate 里的
     #   `kill -0 $pid` 判活会立刻判成"worker 死了" → 进度条刚出来就报错。
@@ -313,6 +315,13 @@ case "${1:-check}" in
     # 真正的活。WebUI 不再直接调它（会阻塞线程），只由 installbg 派生的 worker 调。
     # 手工在终端里调也没问题（那就变成"前台安装"，行为和以前一样）。
     load_json || { echo "ERROR:$ERR"; exit 1; }
+    # 第三个参数指定下载源：aliyun 用 update.json 里的 aliyunZipUrl
+    case "${3:-}" in
+      aliyun)
+        [ -n "$ALIYUN_ZIP_URL" ] || { echo "ERROR:没有配置阿里云下载地址"; exit 1; }
+        ZIP_URL="$ALIYUN_ZIP_URL"
+        ;;
+    esac
     [ "$NEW_CODE" -gt "${CUR_CODE:-0}" ] 2>/dev/null || [ "$2" = force ] || { echo "ERROR:已是最新版本"; exit 1; }
     ZIP="$TMP/module.zip"
     # 顺带清掉上一次留下的 install.log 和校验状态：不然这次校验失败退出时，
@@ -349,13 +358,13 @@ case "${1:-check}" in
     prog verify 0 0 "正在校验刷机包"
 
     # -------------------------------------------------------------------------
-    # 校验：**只看版本，不看指纹**（2026-10-12 按作者决定）
+    # 校验：**只看版本，不看指纹**（2026-10-12 按开发者决定）
     #
     # 为什么不再校验 sha256：v1.0.6 那次事故里**包从头到尾都是好的**，被拒是因为我们手上
     #   那份账本来自 CDN 缓存、里面的 sha256 是上一版的 —— 等于我们自己拿旧指纹否掉了好包，
     #   用户看到"sha256 不一致，已取消安装"，只会以为我们发的包坏了。
     #   真正落地安装的是 Root 管理器自己（它会用账本里的 sha256 比对下载到的包），
-    #   作者实测管理器里点更新直接就能刷进去 —— 所以这一层是多余的误伤点，去掉。
+    #   开发者实测管理器里点更新直接就能刷进去 —— 所以这一层是多余的误伤点，去掉。
     #
     # 留下的两个检查都是版本层面的：
     #   · 包里的模块 ID 必须还是我们这个模块
@@ -390,7 +399,7 @@ case "${1:-check}" in
     _ILOG="$TMP/install.log"
     # ★ 2026-10-16（C1）：把上一份日志轮转走，别直接删 ——
     #   真机上排查"升级后状态不对"时，最需要的恰恰是**上一次**安装的输出，
-    #   而原来每次 install 都 rm 掉，证据就没了（作者实测踩过）。
+    #   而原来每次 install 都 rm 掉，证据就没了（开发者实测踩过）。
     [ -s "$_ILOG" ] && mv -f "$_ILOG" "$TMP/install-prev.log" 2>/dev/null
     rm -f "$_ILOG" "$TMP/install.rc" 2>/dev/null
     case "$(root_manager)" in
@@ -410,7 +419,7 @@ case "${1:-check}" in
     _PREVVER=$(prop version)          # 安装前的版本：要求"变了"才算装好
     _iok=0
     while [ ! -f "$TMP/install.rc" ]; do
-      # ★ 2026-10-23（作者实测"卡在正在安装"）：管理器**装完不返回**，install.rc 永远不写。
+      # ★ 2026-10-23（开发者实测"卡在正在安装"）：管理器**装完不返回**，install.rc 永远不写。
       #   所以除了退出码，再加"版本判据"：已装好的模块版本 == 目标版本，
       #   或出现了 modules_update/<id>（管理器已接管待生效），都算装好了。
       _iv=$(sed -n 's/^version=//p' "/data/adb/modules/$_MID/module.prop" 2>/dev/null | head -n1 | tr -d '\r')
@@ -445,7 +454,7 @@ case "${1:-check}" in
       fi
       # 进度条按耗时稳着爬：0% → 97%（最多 300 秒爬满），
       #   宁可"慢慢爬"也不要"跳一下停住"——后者看着像死机。
-      # ★ 2026-10-18（作者反馈「进度条一秒到头」）：
+      # ★ 2026-10-18（实测「进度条一秒到头」）：
       #   原来是线性爬：`waited * 97 / 300` —— 300 秒才爬满。
       #   而真机安装只要 20~60 秒，于是进度条才走到 6%~19% 就"突然完成"，
       #   看着像"根本没动"。反过来网慢下载时又瞬间冲到 97% 然后不动。
@@ -482,7 +491,7 @@ case "${1:-check}" in
     else
       # ★ 2026-10-16（C2）：把**完整**安装日志复制到 Download ——
       #   原来只把末 3 行拼成一行塞进进度条，ksud 的多行报错常被截掉关键原因，
-      #   用户只能重来、作者也拿不到证据。现在留一份完整文件，界面能提示去哪看。
+      #   用户只能重来、开发者也拿不到证据。现在留一份完整文件，界面能提示去哪看。
       #   顺手（C4）：区分"存储空间不足"和"网络/其他"——子项目的包有 63MB，
       #   低存储设备上会撞上，而原来的提示只会说"下载或安装失败"。
       _LOGOUT="/data/media/0/Download/安装日志.txt"
@@ -515,7 +524,7 @@ case "${1:-check}" in
       prog error 0 0 "安装失败：$_why"
       echo "ERROR:安装失败：$_why"
       echo "      完整日志已存到：$_LOGOUT"
-      echo "      （把它发给作者就能定位）"
+      echo "      （把它发给开发者就能定位）"
       exit 1
     fi
     ;;

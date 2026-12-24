@@ -35,6 +35,7 @@ LOGDIR="$STATEDIR/logs"
 MODDIR=${0%/*}
 ENG="$STATEDIR/engine"
 STATE="$STATEDIR/engine.state"
+STAGE="$STATEDIR/engine.stage"
 META="$MODDIR/engine.json"
 # 开发者公钥（Ed25519）：只认这把私钥签出来的插件包
 KEYS_FILE="$MODDIR/engine_keys.conf"
@@ -42,6 +43,7 @@ TMP="${TMPDIR:-/data/local/tmp}"
 
 say() { printf '%s\n' "$*"; }
 err() { printf 'ERROR:%s\n' "$*"; }
+stage() { printf '%s\n' "$*" > "$STAGE" 2>/dev/null; }
 
 need_tools() {
   command -v unzip >/dev/null 2>&1 || { err "缺少 unzip，无法安装插件"; exit 1; }
@@ -127,37 +129,48 @@ verify_signature() { # $1=解压目录
 
 install_zip() { # $1=zip
   need_tools
-  verify_zip "$1" || exit 1
+  stage "正在校验压缩包签名…"
+  _src="$1"
+  _clean=""
+  if [ "${CFS_ALLOW_UNSIGNED:-0}" = "1" ]; then
+    say "警告：已跳过压缩包签名校验（仅测试用）"
+  else
+    _clean="$TMP/.eng.clean.$$.zip"
+    _zv=$(sh "$MODDIR/bin/pkgfile.sh" "$1" "$_clean" 2>&1) || { rm -f "$_clean"; err "$_zv"; exit 1; }
+    _src="$_clean"
+  fi
+  stage "签名有效，正在读取压缩包…"
+  verify_zip "$_src" || { [ -n "$_clean" ] && rm -f "$_clean"; exit 1; }
   _stage="$STATEDIR/engine.stage.$$"
   rm -rf "$_stage" 2>/dev/null
-  mkdir -p "$_stage" 2>/dev/null || { err "无法创建临时目录"; exit 1; }
-  unzip -q -o "$1" -d "$_stage" 2>/dev/null || { rm -rf "$_stage"; err "解压失败"; exit 1; }
-  verify_manifest "$_stage" || { rm -rf "$_stage"; exit 1; }
-  if [ "${CFS_ALLOW_UNSIGNED:-0}" = "1" ]; then
-    say "警告：已跳过签名校验（仅测试用）"
-  else
-    verify_signature "$_stage" || { rm -rf "$_stage"; exit 1; }
-  fi
+  mkdir -p "$_stage" 2>/dev/null || { [ -n "$_clean" ] && rm -f "$_clean"; err "无法创建临时目录"; exit 1; }
+  stage "正在解压插件文件…"
+  unzip -q -o "$_src" -d "$_stage" 2>/dev/null || { rm -rf "$_stage"; [ -n "$_clean" ] && rm -f "$_clean"; err "解压失败"; exit 1; }
+  [ -n "$_clean" ] && rm -f "$_clean"
+  stage "正在检查插件文件…"
   chmod 755 "$_stage/bin/run" 2>/dev/null
   chmod -R 755 "$_stage/bin" 2>/dev/null
   chmod 755 "$_stage/usr/bin/"* 2>/dev/null
   # 先跑一次 info，确认能执行
+  stage "正在校验插件入口…"
   _info=$("$_stage/bin/run" info --json 2>/dev/null)
   case "$_info" in
     *'"ok"'*|*'"name"'*) : ;;
     *) rm -rf "$_stage"; err "插件无法运行（可能 /data 不允许执行，或架构不匹配）"; exit 1 ;;
   esac
+  stage "正在写入插件目录…"
   rm -rf "$ENG" 2>/dev/null
   mv -f "$_stage" "$ENG" 2>/dev/null || { rm -rf "$_stage"; err "安装失败（移动目录出错）"; exit 1; }
   _ver=$(read_prop "$ENG/plugin.prop" version)
   printf 'version=%s\nsize_kb=%s\ninstalled=%s\n' "${_ver:-?}" "$(du -sk "$ENG" 2>/dev/null | awk '{print $1}')" "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)" > "$STATE"
+  rm -f "$STAGE" 2>/dev/null
   say "OK:字体工具箱 ${_ver:-?} 已安装"
 }
 
 uninstall_engine() {
   rm -rf "$ENG" 2>/dev/null
   rm -rf "$WORKDIR" 2>/dev/null
-  rm -f "$STATE" "$STATEDIR/engine.progress" "$STATEDIR/engine.dl" "$STATEDIR/engine.done" 2>/dev/null
+  rm -f "$STATE" "$STATEDIR/engine.progress" "$STATEDIR/engine.dl" "$STATEDIR/engine.done" "$STAGE" 2>/dev/null
   rm -rf "$LIB"/.engine.stage.* 2>/dev/null
   say "OK:字体工具箱已卸载"
 }
@@ -292,7 +305,8 @@ case "${1:-status}" in
     rm -f "$_z"
     exit $_rc ;;
   install-latest-bg)
-    rm -f "$STATEDIR/engine.dl" "$STATEDIR/engine.done" 2>/dev/null
+    rm -f "$STATEDIR/engine.dl" "$STATEDIR/engine.done" "$STAGE" 2>/dev/null
+    stage "正在获取最新插件信息…"
     ( _j="$TMP/.eng.latest.$$"
       fetch_meta "$_j" || true
       [ -s "$_j" ] || { echo "ERROR:获取最新版本失败" > "$STATEDIR/engine.done"; exit 1; }
@@ -300,6 +314,7 @@ case "${1:-status}" in
       _sha=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_j" | head -n1)
       rm -f "$_j"
       [ -n "$_url" ] || { echo "ERROR:最新包没有下载地址" > "$STATEDIR/engine.done"; exit 1; }
+      rm -f "$STAGE" 2>/dev/null
       _z="$TMP/.eng.dl.$$.zip"; rm -f "$_z"
       _total=$(command -v curl >/dev/null 2>&1 && curl -sIL "$_url" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:"{v=$2} END{print v}')
       [ -n "$_total" ] || _total=0

@@ -5,15 +5,16 @@
 #   sh logcatch.sh stop      停止并导出到 Download/崩溃日志_<时间>.txt
 #   sh logcatch.sh status    看状态（on/off + 大小 + 已抓秒数）
 #   sh logcatch.sh resume    开机续抓（service.sh 调用）
-#   sh logcatch.sh upload    把最近一次导出上传给作者（走 curl，和诊断报告同一条通道）
+#   sh logcatch.sh upload    把最近一次导出上传给开发者（走 curl，和诊断报告同一条通道）
 #
 # 状态文件写在 $MODDIR/webroot/logstate.txt —— 界面用 fetch 读它（异步、不卡），
 # 不再每次轮询都调一次同步 exec。
 
 MODDIR=${0%/*}
 [ -f "$MODDIR/common.sh" ] && . "$MODDIR/common.sh"
-LIB="${LIB:-/data/adb/custom_font_lib}"
-D="$LIB/logs"
+LIBROOT="${LIBROOT:-/data/adb/custom_font_lib}"
+LIB="$LIBROOT/fonts"
+D="$LOGDIR"
 F="$D/catch.log"
 PIDF="$D/logcat.pid"
 ONF="$D/.on"
@@ -157,7 +158,7 @@ _do_stop() {
     tail -4000 "$F" 2>/dev/null
 
     # ---------------------------------------------------------------------
-    # ★ 2026-10-24（作者要求：要能真的定位问题）：只靠 logcat 经常定不了性，
+    # ★ 2026-10-24（设计：要能真的定位问题）：只靠 logcat 经常定不了性，
     #   这里再抓三处系统证据 —— 都是 root 可读的纯文本，直接并进同一份文件里，
     #   用户还是只要发一个 txt 就行。
     # ---------------------------------------------------------------------
@@ -212,7 +213,7 @@ _do_stop() {
       done
     fi
 
-    # ★ 2026-10-24（作者要求）：把"标签"和"tombstone 列表"也收进来，
+    # ★ 2026-10-24（设计）：把"标签"和"tombstone 列表"也收进来，
     #   这样排查只需要抓一次日志，不用再让用户敲两条命令。
     echo
     echo "---------- SELinux 标签（挂载是否继承了 system_file） ----------"
@@ -290,7 +291,7 @@ _do_stop() {
   _stamp > "$D/.laststamp.tmp" 2>/dev/null && mv -f "$D/.laststamp.tmp" "$D/.laststamp" 2>/dev/null
   echo "已生成：$OUT"
   echo "大小：${_sz:-0} 字节"
-  echo "把这个文件发出去就行（也可以在界面里点「上传给作者」）。"
+  echo "把这个文件发出去就行（也可以在界面里点「上传给开发者」）。"
 }
 
 _do_upload() {
@@ -298,19 +299,40 @@ _do_upload() {
   _f=$(cat "$LASTF" 2>/dev/null)
   [ -n "$_f" ] || _f=$(ls -t /sdcard/Download/崩溃日志_*.txt 2>/dev/null | head -n1)
   [ -s "$_f" ] || { echo "ERROR:没有可上传的日志（先在界面里停止一次）"; return 1; }
-  _k=$(sed -n 's/^UPLOAD_KEY=//p' "$MODDIR/report.conf" 2>/dev/null | head -n1)
-  if [ -z "$_k" ]; then
-    # 口令写在 webroot 里（界面同款来源），拿不到就报错
-    _k=$(grep -o "WORKER_KEY[^\"']*[\"'][^\"']*" "$MODDIR/webroot/index.html" 2>/dev/null | head -n1 | sed "s/.*[\"']//")
+  _route="${3:-aliyun}"
+  if [ "$_route" = "r2" ]; then
+    _u="https://cfs-report.2188366745q.workers.dev/report"
+    _k=$(sed -n 's/^R2_UPLOAD_KEY=//p' "$MODDIR/report.conf" 2>/dev/null | head -n1)
+    [ -n "$_k" ] || _k=$(grep -oE 'const R2_WORKER_KEY[[:space:]]*=[[:space:]]*"[^"]+"' "$MODDIR/webroot/index.html" 2>/dev/null | head -n1 | sed 's/.*"\([^"]*\)"/\1/')
+  else
+    _u="https://cfs-report-ffadnohrkc.cn-hangzhou.fcapp.run/report"
+    _k=$(sed -n 's/^UPLOAD_KEY=//p' "$MODDIR/report.conf" 2>/dev/null | head -n1)
+    [ -n "$_k" ] || _k=$(grep -oE 'const WORKER_KEY[[:space:]]*=[[:space:]]*"[^"]+"' "$MODDIR/webroot/index.html" 2>/dev/null | head -n1 | sed 's/.*"\([^"]*\)"/\1/')
   fi
-  _u="https://cfs-report.2188366745q.workers.dev/report"
   command -v curl >/dev/null 2>&1 || { echo "ERROR:没有 curl"; return 1; }
-  _out=$(curl -sS --connect-timeout 8 -m 60 -X POST \
-      -H "x-cfs-key: $_k" \
-      -H "x-cfs-note: ${_note:-$(basename "$_f")}" \
-      -H "x-cfs-desc: ${_note:-}" \
-      -H 'Content-Type: text/plain; charset=utf-8' \
-      --data-binary @"$_f" "$_u" 2>&1)
+  _post() {
+    curl -sS --http1.1 --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 8 -m 120 -X POST \
+        -H "x-cfs-key: $1" \
+        -H "x-cfs-note: ${_note:-$(basename "$_f")}" \
+        -H "x-cfs-desc: ${_note:-}" \
+        -H 'Content-Type: text/plain; charset=utf-8' \
+        --data-binary @"$_f" "$2" 2>&1
+  }
+  _out=$(_post "$_k" "$_u")
+  case "$_out" in
+    *ok*|*OK*) ;;
+    *)
+      if [ "$_route" = "r2" ]; then
+        _ak=$(sed -n 's/^UPLOAD_KEY=//p' "$MODDIR/report.conf" 2>/dev/null | head -n1)
+        [ -n "$_ak" ] || _ak=$(grep -oE 'const WORKER_KEY[[:space:]]*=[[:space:]]*"[^"]+"' "$MODDIR/webroot/index.html" 2>/dev/null | head -n1 | sed 's/.*"\([^"]*\)"/\1/')
+        _out2=$(_post "$_ak" "https://cfs-report-ffadnohrkc.cn-hangzhou.fcapp.run/report")
+        case "$_out2" in
+          *ok*|*OK*) echo "ROUTE=aliyun"; _out="R2 失败，已自动改走阿里云：$_out2" ;;
+          *) _out="R2 失败：$_out；阿里云也失败：$_out2" ;;
+        esac
+      fi
+      ;;
+  esac
   echo "上传返回：$_out"
 }
 

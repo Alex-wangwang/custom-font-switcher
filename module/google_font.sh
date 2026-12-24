@@ -1,7 +1,18 @@
 #!/system/bin/sh
+LIBROOT="${LIBROOT:-${LIB:-/data/adb/custom_font_lib}}"
+LIBROOT="${LIBROOT:-/data/adb/custom_font_lib}"
+LIB="$LIBROOT/fonts"
+FONTDIR="$LIBROOT/fonts"
+BUILTINDIR="$LIBROOT/builtin"
+CLOCKDIR="$LIBROOT/clock"
+CACHEDIR="$LIBROOT/cache"
+STATEDIR="$LIBROOT/state"
+BACKUPDIR="$LIBROOT/backup"
+WORKDIR="$LIBROOT/work"
+LOGDIR="$STATEDIR/logs"
 # 谷歌字体兼容（停用 GMS 的 FontsProvider）—— 开关 + 记录 + 开机复查
 #
-# ★ 状态判据**照搬已经在真机上跑通的那份实现**（姊妹项目 D:\ds2 的 google_font.sh），
+# ★ 状态判据**照搬已经在真机上跑通的那份实现**（旧版实现 D:\ds2 的 google_font.sh），
 #   就一行：
 #     dumpsys package com.google.android.gms | grep -i -A60 "disabledComponents" | grep -q "$PROVIDER"
 #   不做"声明检查"、不猜 dumpsys 排版、不去 APK 里捞类名、不读 package-restrictions.xml。
@@ -14,22 +25,23 @@
 #
 # 用法：sh google_font.sh status [fresh] | enable | restore | reconcile | diag | uninstall
 
-LIB=${LIB:-/data/adb/custom_font_lib}
 # ★ 2026-10-16 修：这里原来没有 MODDIR，而 do_diag 里用 [ -f "$MODDIR/gms_cache.sh" ]
 #   判断"有没有 gms_cache.sh"—— MODDIR 为空时变成查 /gms_cache.sh，
 #   必然不存在 → 报告里永远打印"没有 gms_cache.sh（装的还是旧版包）"，
 #   跟同一份报告的文件列表自相矛盾（文件明明在）。
 MODDIR=${MODDIR:-${0%/*}}
-JOURNAL="$LIB/.gms_journal.conf"      # user= / original= / changedAt=
-STATUS_CACHE="$LIB/.gms_status"       # 状态缓存（dumpsys 慢，界面每次打开不能都跑）
-CACHE_ON_FLAG="$LIB/.gms_cache_on"    # ★ 缓存桥接的启用标志（gms_cache.sh 开机时看它）
-GFLOG="$LIB/.gms_log"                 # 做过什么
+JOURNAL="$STATEDIR/gms_journal.conf"      # user= / original= / changedAt=
+STATUS_CACHE="$STATEDIR/gms_status"       # 状态缓存（dumpsys 慢，界面每次打开不能都跑）
+CACHE_ON_FLAG="$STATEDIR/gms_cache_on"    # ★ 缓存桥接的启用标志（gms_cache.sh 开机时看它）
+GFLOG="$STATEDIR/gms_log"                 # 做过什么
 CACHE_TTL=${CACHE_TTL:-21600}         # 缓存 6 小时；「重新检测」= status fresh 强制刷新
 BOOTID_FILE=${CFS_BOOTID_FILE:-/proc/sys/kernel/random/boot_id}
 
 GMS="com.google.android.gms"
 PROVIDER="com.google.android.gms.fonts.provider.FontsProvider"
 COMPONENT="$GMS/$PROVIDER"
+UPDATER="com.google.android.gms.fonts.update.UpdateSchedulerService"
+UPDATER_COMPONENT="$GMS/$UPDATER"
 VENDING="com.android.vending"
 
 # 尽量用完整路径（ksu.exec 环境 PATH 不一定全）；测试可用环境变量指到桩上
@@ -120,7 +132,7 @@ is_disabled() {
   #   小米/HyperOS 的停用清单很长，FontsProvider 排在窗口外就找不到
   #   → 判成"没停用" → do_status 去问账本 → 账本没有
   #   → 显示"已被其它工具停用（本模块不接管）"，跟同一份报告里
-  #      「组件状态=已停用」自相矛盾（作者反馈的就是这个）。
+  #      「组件状态=已停用」自相矛盾（实测的就是这个）。
   #   试过 -A400：1200 行时仍漏。又试过"按小节边界"：真实 dumpsys 缩进不规则，
   #   会把段内的行判成段外。所以最后用**最不容易错**的写法：
   #     有 `disabledComponents:` 段头 + 段头之后出现过 provider 名 = 已停用。
@@ -129,7 +141,7 @@ is_disabled() {
   #   输出几十万字节 → /system/bin/printf: Argument list too long（单参数 128KB 上限）
   #   → awk 拿不到输入 → 永远判成"没停用"（界面显示未开启，其实早就停用了）。
   #   现在直接写临时文件，awk 读文件，不经过参数传递。
-  local _tf="$LIB/.gms_dump.$$"
+  local _tf="$STATEDIR/gms_dump.$$"
   tmo 12 "$DUMP" package "$GMS" 2>/dev/null > "$_tf"
   if [ ! -s "$_tf" ]; then rm -f "$_tf" 2>/dev/null; return 1; fi
   # ★ 2026-10-18：只认 disabledComponents 段内的匹配。
@@ -159,6 +171,53 @@ is_disabled() {
   return $_rc
 }
 
+is_updater_disabled() {
+  [ -n "$DUMP" ] || return 1
+  local _tf="$STATEDIR/gms_updump.$$"
+  _cu=$(cur_user 2>/dev/null); case "$_cu" in ''|*[!0-9]*) _cu=0 ;; esac
+  tmo 12 "$DUMP" package "$GMS" 2>/dev/null > "$_tf"
+  if [ ! -s "$_tf" ]; then rm -f "$_tf" 2>/dev/null; return 1; fi
+  awk -v want="$UPDATER" -v cu="$_cu" '
+    /^[[:space:]]*User [0-9]+:/ {
+      inu = ($0 ~ ("User " cu ":")); hdr = 0; next
+    }
+    !inu { next }
+    /^[[:space:]]*disabledComponents[[:space:]]*:/ { hdr = 1; next }
+    /^[[:space:]]*[a-zA-Z]+Components[[:space:]]*:/ { hdr = 0 }
+    hdr && index($0, want) > 0 { found = 1 }
+    END { exit(found ? 0 : 1) }
+  ' "$_tf"
+  _rc=$?
+  rm -f "$_tf" 2>/dev/null
+  return $_rc
+}
+
+updater_original_state() {
+  if is_updater_disabled; then echo 2; return 0; fi
+  [ -n "$DUMP" ] || { echo unknown; return 0; }
+  if tmo 12 "$DUMP" package "$GMS" 2>/dev/null | grep -i -A60 "enabledComponents" | grep -q "$UPDATER"; then
+    echo 1
+  else
+    echo unknown
+  fi
+}
+
+ensure_updater_disabled() {
+  local u="$1" save orig out rc
+  is_updater_disabled && return 0
+  save=$(journal_val original 2>/dev/null); [ -n "$save" ] || save=unknown
+  orig=$(updater_original_state)
+  # 账本必须写；否则关闭时不知道该不该恢复 updater。
+  write_journal "$u" "$save" "$orig" 2>/dev/null || return 1
+  out=$(tmo 20 "$PM" disable --user "$u" "$UPDATER_COMPONENT" 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] || printf '%s' "$out" | grep -q "new state"; then
+    log_gf "已停用 UpdateSchedulerService（用户 $u，原状态 $orig）"
+    return 0
+  fi
+  log_gf "UpdateSchedulerService 停用失败：$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-200)"
+  return 1
+}
+
 cached_status() {
   local age
   [ -f "$STATUS_CACHE" ] || return 1
@@ -172,11 +231,15 @@ put_status() { mkdir -p "$LIB" 2>/dev/null; printf '%s\n' "$1" > "$STATUS_CACHE"
 # 记录（仅用于"我们停用过"这件事：卸载恢复 / 按原状态还原 / 开机复查）
 # ---------------------------------------------------------------------------
 journal_val() { [ -f "$JOURNAL" ] && sed -n "s/^$1=//p" "$JOURNAL" 2>/dev/null | head -n1; }
-write_journal() {   # $1=用户  $2=原状态(0/1/unknown)
+write_journal() {   # $1=用户  $2=原状态  $3=updater 原状态（可省略）
   mkdir -p "$LIB" 2>/dev/null
+  _ujo=$(journal_val updaterOriginal 2>/dev/null)
+  [ -n "$3" ] && _ujo="$3"
+  case "$_ujo" in 0|1|2|unknown) ;; *) _ujo=unknown ;; esac
   {
     printf 'user=%s\n' "$1"
     printf 'original=%s\n' "$2"
+    printf 'updaterOriginal=%s\n' "$_ujo"
     printf 'changedAt=%s\n' "$(date +%s 2>/dev/null)"
   } > "$JOURNAL" 2>/dev/null
   chmod 600 "$JOURNAL" 2>/dev/null
@@ -206,11 +269,31 @@ original_state() {
 }
 
 bridge() {
-  # ★ 2026-10-21 停用：GMS 缓存桥接已整体摘除。
-  #   实测 Play 商店的字体在它自己 APK 里（assets/ProductSans-*.ttf），
-  #   替换 GMS 缓存文件对它无效；Chrome/Gemini 用的是「停用提供器」那条路。
-  #   保留这个空函数是为了兼容旧调用点（开兼容时会走到这里）。
-  return 0
+  # 用户明确开启兼容后，清空并只读封堵 GMS/Play 字体缓存：
+  # 这样已下载的 Google Sans 不会被重新读回，也不会被 Scheduler 重新写回。
+  [ -f "$MODDIR/gms_seal.sh" ] || [ -f "$MODDIR/gms_cache.sh" ] || return 0
+  if [ -f "$MODDIR/gms_seal.sh" ]; then
+    _br_out=$(tmo 120 sh "$MODDIR/gms_seal.sh" on force 2>&1)
+  else
+    _br_out=$(tmo 120 sh "$MODDIR/gms_cache.sh" on force 2>&1)
+  fi
+  _br_rc=$?
+  printf 'time=%s bridge_rc=%s %s\n' \
+    "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$_br_rc" \
+    "$(printf '%s' "$_br_out" | tr '\n' ' ' | cut -c1-240)" >> "$GFLOG" 2>/dev/null
+  if [ "$_br_rc" = 0 ]; then
+    : > "$CACHE_ON_FLAG" 2>/dev/null
+    : > "$STATEDIR/gms_seal_on" 2>/dev/null
+    if [ -f "$MODDIR/gms_guard.sh" ]; then
+      if command -v setsid >/dev/null 2>&1; then
+        setsid sh "$MODDIR/gms_guard.sh" >/dev/null 2>&1 &
+      else
+        nohup sh "$MODDIR/gms_guard.sh" >/dev/null 2>&1 &
+      fi
+    fi
+    return 0
+  fi
+  return 1
 }
 cur_user() {
   local u=""
@@ -220,43 +303,54 @@ cur_user() {
 }
 
 # 清掉消费者进程，让组件停用立刻生效（用 am kill 只清后台；有频率限制，别反复折腾）
-kill_consumers() {
-  local u="$1" stamp n
-  [ -n "$AM" ] || return 0
-  stamp="$LIB/.gms_lastkill"
-  if [ -f "$stamp" ]; then
-    n=$(sed -n 's/^count=//p' "$stamp" 2>/dev/null); n=${n:-0}
-    local last boot now bootnow
-    last=$(sed -n 's/^time=//p' "$stamp" 2>/dev/null); last=${last:-0}
-    boot=$(sed -n 's/^boot=//p' "$stamp" 2>/dev/null)
-    bootnow=$(cat "$BOOTID_FILE" 2>/dev/null)
-    now=$(date +%s 2>/dev/null || echo 0)
-    if [ "$boot" = "$bootnow" ]; then
-      [ "$n" -ge 4 ] 2>/dev/null && return 0                  # 同一次开机最多 4 次
-      [ $((now - last)) -lt 60 ] 2>/dev/null && return 0       # 两次之间至少 60 秒
+GOOGLE_APPS="com.android.vending com.google.android.gms com.android.chrome \
+com.google.android.gm com.google.android.apps.maps \
+com.google.android.apps.bard com.google.android.googlequicksearchbox"
+
+sync_hook_font() {
+  [ -f "$MODDIR/fontbridge.sh" ] && sh "$MODDIR/fontbridge.sh" sync-font >/dev/null 2>&1
+}
+
+# Google 兼容开关同时控制 FontBridge 的 Google 作用域。
+# 0=关闭 Hook（写标记），1=开启 Hook（删标记）。新进程看到标记会直接跳过安装。
+set_google_hook() {
+  _enabled="$1"
+  for _pkg in $GOOGLE_APPS; do
+    _dir="/data/user/0/$_pkg/files"
+    [ -d "$_dir" ] || continue
+    _flag="$_dir/fontbridge_off"
+    if [ "$_enabled" = 1 ]; then
+      rm -f "$_flag" 2>/dev/null
+      : > "$_dir/fontbridge_allow" 2>/dev/null
+      chmod 644 "$_dir/fontbridge_allow" 2>/dev/null
+      _owner=$(stat -c '%u:%g' "$_dir" 2>/dev/null)
+      [ -n "$_owner" ] && chown "$_owner" "$_dir/fontbridge_allow" 2>/dev/null
     else
-      n=0
+      rm -f "$_dir/fontbridge_allow" 2>/dev/null
+      : > "$_flag" 2>/dev/null || continue
+      chmod 644 "$_flag" 2>/dev/null
+      _owner=$(stat -c '%u:%g' "$_dir" 2>/dev/null)
+      [ -n "$_owner" ] && chown "$_owner" "$_flag" 2>/dev/null
     fi
-  else
-    n=0
-  fi
-  n=$((n + 1))
-  printf 'count=%s\ntime=%s\nboot=%s\n' "$n" "$(date +%s 2>/dev/null)" "$(cat "$BOOTID_FILE" 2>/dev/null)" > "$stamp" 2>/dev/null
+  done
+}
+
+kill_consumers() {
+  local u="$1"
+  [ -n "$AM" ] || return 0
+  # 明确开启/关闭时每次都清进程，不再做“一分钟内最多一次”的限制；
+  # 否则用户点第二次看到的就是旧字体。
+  printf 'count=1\ntime=%s\nboot=%s\n' "$(date +%s 2>/dev/null)" "$(cat "$BOOTID_FILE" 2>/dev/null)" > "$STATEDIR/gms_lastkill" 2>/dev/null
   tmo 10 "$AM" kill --user "$u" "$GMS"     >/dev/null 2>&1
   tmo 10 "$AM" kill --user "$u" "$VENDING" >/dev/null 2>&1
-
-  # ★ 2026-10-21：`am kill` 只能清后台。Chrome / Gemini 这类在前台或被保活的进程
-  #   会把"用系统字体"这个结果缓存住，组件恢复启用后也不会重新去 GMS 拿字体
-  #   → 用户看到的就是"关了兼容，字体还是不回来"。
-  #   这里对几个明确的字体消费者做 force-stop（force-stop 会把进程彻底结束，
-  #   下次启动必然重新走字体加载）。只在装了这个包时才动手。
-  for _pkg in com.android.chrome \
+  for _pkg in com.google.android.gms \
+              com.android.chrome \
               com.google.android.apps.bard \
               com.google.android.googlequicksearchbox \
               com.google.android.gm \
               com.google.android.apps.maps \
               com.android.vending; do
-    [ -d "/data/data/$_pkg" ] || continue
+    [ -d "/data/data/$_pkg" ] || [ -d "/data/user/0/$_pkg" ] || continue
     tmo 10 "$AM" force-stop --user "$u" "$_pkg" >/dev/null 2>&1 || true
   done
   return 0
@@ -314,6 +408,10 @@ do_status() {
 do_enable() {
   local u st out rc
   need_root || return 1
+  if [ -n "$PM" ] && ! "$PM" path com.fontswitcher.fontbridge >/dev/null 2>&1; then
+    printf 'ERROR：还没有安装 FontBridge Hook 组件，不能开启 Google 兼容\n'
+    return 1
+  fi
   gms_present || { printf '未检测到 Google Play 服务，无需开启\n'; return 0; }
   [ -n "$PM" ] || { printf 'ERROR:这台机器上读不到 pm 命令，无法安全地改组件状态\n'; return 1; }
   u=$(cur_user)
@@ -330,6 +428,8 @@ do_enable() {
       write_journal "$u" unknown 2>/dev/null || true
     fi
     put_status on
+    set_google_hook 1
+    ensure_updater_disabled "$u" || true
     # ★ 2026-10-18（修「漏环境」）：用户**明确点了开启**，桥接就必须打开。
     #
     #   原来这里直接 return 0，没有 bridge on。于是：如果组件早已被停用
@@ -339,6 +439,10 @@ do_enable() {
     #   再点一次关闭再开就好 —— 因为那次走的是下面的正常分支，bridge on 被调到了。
     #   现在两条路都开，点一次就到位。
     bridge on
+    sync_hook_font
+    # 已经是停用状态也要清掉常驻的 GMS/商店/Chrome 进程，
+    # 否则后台进程还缓存着旧字体。
+    kill_consumers "$u"
     return 0
   fi
   st=$(original_state)
@@ -349,6 +453,9 @@ do_enable() {
   fi
   if [ "$rc" -eq 0 ] || printf '%s' "$out" | grep -q "new state"; then
     put_status on
+    set_google_hook 1
+    ensure_updater_disabled "$u" || true
+    sync_hook_font
     kill_consumers "$u"
     bridge on
     log_gf "已开启谷歌字体兼容（用户 $u，原状态 $st）"
@@ -384,7 +491,15 @@ do_restore() {
   # ★ 先删"缓存桥接启用标志"（无论组件还原成不成功）：
   #   用户点了「关闭兼容」，就不该再有桥接挂载 ——
   #   否则开机脚本还会照挂，用户看到"关了还在挂"（真机反馈过）。
-  rm -f "$CACHE_ON_FLAG" 2>/dev/null
+  [ -f "$MODDIR/gms_seal.sh" ] && sh "$MODDIR/gms_seal.sh" off >/dev/null 2>&1
+  # 还原 UpdateSchedulerService：只在原来不是停用状态（2）时恢复
+  _uo=$(journal_val updaterOriginal 2>/dev/null)
+  case "$_uo" in
+    2) ;;
+    0) tmo 15 "$PM" default-state --user "$u" "$UPDATER_COMPONENT" >/dev/null 2>&1 ;;
+    *) tmo 15 "$PM" enable --user "$u" "$UPDATER_COMPONENT" >/dev/null 2>&1 ;;
+  esac
+  rm -f "$CACHE_ON_FLAG" "$STATEDIR/gms_seal_on" 2>/dev/null
   if [ "$ok" = 1 ]; then
     # ★ 2026-10-21：pm 说成功不等于真的生效（真机上出现过"报 OK 但组件还停用"）。
     #   这里复核一次；仍然停用就如实报错，别让用户以为关掉了。
@@ -395,6 +510,8 @@ do_restore() {
     fi
     rm -f "$JOURNAL" 2>/dev/null
     put_status off
+    set_google_hook 0
+    rm -f "$STATEDIR/gms_lastkill" 2>/dev/null
     kill_consumers "$u"
     log_gf "已关闭谷歌字体兼容（用户 $u，按原状态 $orig 还原）"
     [ "$(journal_val original)" = unknown ] && printf 'OK：已关闭谷歌字体兼容（原来的状态没读到，按「启用」还原）\n' || printf 'OK：已关闭谷歌字体兼容\n'
@@ -419,6 +536,9 @@ do_reconcile() {
   out=$(tmo 20 "$PM" disable --user "$u" "$COMPONENT" 2>&1); rc=$?
   if [ "$rc" -eq 0 ] || printf '%s' "$out" | grep -q "new state"; then
     put_status on
+    set_google_hook 1
+    ensure_updater_disabled "$u" || true
+    sync_hook_font
     mkdir -p "$LIB" 2>/dev/null
     : > "$CACHE_ON_FLAG" 2>/dev/null
     log_gf "复查：组件不是「已停用」（多半被 GMS 更新重置），已补上（用户 $u）"
@@ -458,8 +578,21 @@ do_diag() {
 }
 
 # ---------------------------------------------------------------------------
+do_harden() {
+  need_root || return 1
+  local u
+  gms_present || { printf '未检测到 Google Play 服务，无需加固\n'; return 0; }
+  u=$(cur_user); [ -n "$u" ] || u=0
+  ensure_updater_disabled "$u" || true
+  bridge on
+  put_status on
+  kill_consumers "$u"
+  printf 'OK：已重新加固（provider 停用 + 缓存封堵 + Scheduler 停用）\n'
+}
+
 case "${1:-status}" in
   status)    do_status "$2" ;;
+  harden)    do_harden ;;
   enable)    do_enable ;;
   # ★ 2026-10-21：另一条路 —— 不停用 provider，改为把 GMS 里的字体文件顶掉。
   #   商店这类应用是"向 provider 要字体"的，停用 provider 必然把它搞坏；
