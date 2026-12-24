@@ -9,7 +9,7 @@
 #
 # 做法：
 #   1. 在字体还没挂载时，记录默认 sans-serif（fonts.xml 里 400/500 字重）
-#      对应槽位的原厂 hhea/OS-2 度量；
+#      以及 HyperOS 状态栏/数字回退字体（MitypeVF、MiSansLatinVF 等）的原厂度量；
 #   2. 应用字体时，只为这些槽位生成一份“目标度量”的字体副本；
 #   3. 计划里这些槽位改挂副本，其余槽位仍然挂原字体。
 #
@@ -140,6 +140,13 @@ _mf_default_sans_names() {
   done | sort -u
 }
 
+# 这些字体不在 fonts.xml 的 sans-serif 家族里，但 HyperOS 状态栏时钟会走
+# MitypeVF；数值回退还可能走 MiSansLatinVF。不把它们纳入的话，
+# 默认 sans-serif 对齐了，状态栏时钟仍可能因为 MitypeVF 行框不同而上移。
+_mf_extra_names() {
+  printf '%s\n' MitypeVF.ttf Mitype2019-40.ttf MiSansLatinVF.ttf MiSansVF.ttf
+}
+
 _mf_resolve_font() {
   local name="$1" p real d
   case "$name" in
@@ -190,7 +197,7 @@ mf_capture_targets() {
   tmp="$MF_TARGETS.tmp.$$"
   lines="$MF_METRICS_DIR/.capture.$$"
   : > "$lines" 2>/dev/null || return 1
-  for name in $(_mf_default_sans_names); do
+  for name in $(_mf_default_sans_names) $(_mf_extra_names); do
     case "$name" in ''|*'*'*) continue ;; esac
     real=$(_mf_resolve_font "$name") || continue
     [ -n "$real" ] || continue

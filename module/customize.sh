@@ -320,7 +320,7 @@ if [ -z "$LAST" ]; then
 fi
 [ -n "$LAST" ] || LAST=none
 
-for f in common.sh slots.sh mount.sh fontctl.sh update.sh google_font.sh gms_cache.sh gms_seal.sh gms_guard.sh fontbridge.sh adapt.sh nameclone.sh action.sh \
+for f in common.sh slots.sh mount.sh fontctl.sh metricsfix.sh update.sh google_font.sh gms_cache.sh gms_seal.sh gms_guard.sh fontbridge.sh adapt.sh nameclone.sh action.sh \
          metaprobe.sh fdata.sh diag.sh post-fs-data.sh post-mount.sh service.sh uninstall.sh logcatch.sh; do
   chmod 755 "$MODPATH/$f" 2>/dev/null
 done

@@ -4496,6 +4496,17 @@ kit_report() {
     [ -e "$_k20" ] && echo "    $_k20: $(head -n 3 "$_k20" 2>/dev/null | tr '\n' ' ' | cut -c1-200)"
   done
   echo
+  echo "  ── 度量对齐（metricsfix）──"
+  if [ -s "$LIBROOT/.metrics/targets" ]; then
+    sed 's/^/    /' "$LIBROOT/.metrics/targets" 2>/dev/null | head -n 40
+  else
+    echo "    （没有 .metrics/targets；metrics_align=$(cfg_get metrics_align 1 2>/dev/null)）"
+  fi
+  for _m20 in "$LIBROOT/.metrics"/*.ttf; do
+    [ -f "$_m20" ] || continue
+    echo "    变体: ${_m20##*/}  $(stat -c '%s' "$_m20" 2>/dev/null) 字节"
+  done
+  echo
   echo "  ── 日志尾部 ──"
   for _l20 in "$LOGDIR/mount.log" "$LOGDIR/ota.log" "$LOGDIR/ttc.log" "$LOGDIR/boot_events.log" "$LIB/update.log"; do
     [ -s "$_l20" ] || continue
