@@ -1,3 +1,12 @@
+## v1.6.5.2
+
+### 补充状态栏时钟字体对齐（fork）
+
+- 在 v1.6.5.1 基础上，把 HyperOS 状态栏时钟实际使用的 `MitypeVF`，以及数值回退 `MiSansLatinVF`、`MiSansVF` 也纳入原厂度量对齐。
+- 依据：完整报告中默认 sans-serif（`MiSansVF_Overlay` / `MiSansVF`）已经使用了 `.metrics` 变体，而 `MitypeVF` 仍引用原始导入字体；状态栏时钟因此继续上移。
+- 完整报告新增「度量对齐（metricsfix）」段落，可以直接查看原厂 targets 和生成的变体。
+- 升级后请先完整重启一次（挂载前采集 `MitypeVF` 的原厂度量），再打开模块重新应用一次字体并重启。
+
 ## v1.6.5.1
 
 ### 修复 HyperOS 状态栏时钟上移（fork）

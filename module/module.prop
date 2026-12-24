@@ -1,8 +1,8 @@
 id=custom_font_switcher
 name=自定义字体切换模块
-version=v1.6.5.1
-versionCode=160501
-build=1224-2124
+version=v1.6.5.2
+versionCode=160502
+build=1224-2231
 author=暗影双生
 description=[默认：无字体，不替换系统字体] 导入自己的 TTF/OTF 字体一键切换；自带挂载，无需元模块；自动识别机型，重启生效。
 updateJson=https://cfs-downloads-q2188366745.oss-cn-hangzhou.aliyuncs.com/manager-update.json
