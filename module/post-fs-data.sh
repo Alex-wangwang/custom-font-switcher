@@ -53,6 +53,7 @@ MODDIR=${0%/*}
 
 [ -f "$MODDIR/common.sh" ] && . "$MODDIR/common.sh"
 [ -f "$MODDIR/mount.sh" ] && . "$MODDIR/mount.sh"
+[ -f "$MODDIR/metricsfix.sh" ] && . "$MODDIR/metricsfix.sh"
 # OTA：旧包静态配置在 honor/，新版在 conf/。开机挂载前先迁移旧计划路径并删旧目录。
 [ -f "$MODDIR/fontctl.sh" ] && sh "$MODDIR/fontctl.sh" conf-migrate >/dev/null 2>&1
 # 管理器模式绝不能留 skip_mount；旧版自带挂载的标记会让管理器第一次开机跳过 system。
@@ -185,6 +186,13 @@ shutting_down && exit 0
 # 记下"这次开机挂过字体"（带上 boot_id，供下次判断是否需要救援）
 boot_id > "$MODDIR/.booting" 2>/dev/null
 [ -s "$MODDIR/.booting" ] || touch "$MODDIR/.booting"
+
+# ★ 挂载前记录默认 sans-serif 槽位的原厂垂直度量。
+#   此刻系统字体还没被本模块叠上，读到的就是原厂值；后面应用字体时用它
+#   生成同度量的副本，状态栏时钟不会因为行框变化而上移。
+if command -v mf_capture_targets >/dev/null 2>&1; then
+  mf_capture_targets >/dev/null 2>&1 || true
+fi
 
 # 自带挂载：这里就是主挂载点，**所有管理器都在这里挂**。
 #

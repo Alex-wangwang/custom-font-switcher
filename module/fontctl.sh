@@ -61,6 +61,7 @@ case "${1:-}" in
 esac
 [ -f "$MODDIR/common.sh" ] || { echo "ERROR:模块文件缺失（common.sh）—— 请重新安装模块"; exit 3; }
 . "$MODDIR/common.sh"
+[ -f "$MODDIR/metricsfix.sh" ] && . "$MODDIR/metricsfix.sh"
 if [ -n "$_LOAD_SLOTS" ]; then
   [ -f "$MODDIR/slots.sh" ] || { echo "ERROR:模块文件缺失（slots.sh）—— 请重新安装模块"; exit 3; }
   . "$MODDIR/slots.sh"
@@ -960,6 +961,9 @@ make_plan() {
   PLAN_SCOPE="$scope"
   decorate_clock_plan "$sel" "$out"
   decorate_flyme_plan "$sel" "$out"
+  if command -v mf_rewrite_plan >/dev/null 2>&1; then
+    mf_rewrite_plan "$sel" "$out" 2>/dev/null
+  fi
   echo "$scope"
 }
 
@@ -1859,9 +1863,14 @@ plan_cache_key() {   # $1=sel（调用方须已算好 $EFF_SCOPE）
   #    clock 行由 apply 命中缓存后 decorate_clock_map 现场补，所以 sk 不进 key。
   _pc_pl=$(md5sum "$MODDIR/targets/protect.list" 2>/dev/null | awk '{ printf "%s", substr($1, 1, 8) }')
   case "${_pc_pl:-}" in ''|*[!0-9a-fA-F]*) _pc_pl="noprotect" ;; esac
-  printf 'p%s.%s.%s.%s.%s.%s.%s.%s.%s' \
+  _pc_ma=""
+  if command -v mf_plan_cache_key >/dev/null 2>&1; then
+    _pc_ma=$(mf_plan_cache_key 2>/dev/null)
+  fi
+  case "${_pc_ma:-}" in ''|*[!0-9a-fA-F]*) _pc_ma="mabase" ;; esac
+  printf 'p%s.%s.%s.%s.%s.%s.%s.%s.%s.%s' \
     "$1" "${EFF_SCOPE:-}" "${CFS_NO_TTC:-0}" "$(mount_mode 2>/dev/null)" \
-    "${_pc_ss// /-}" "$_pc_sl" "${_pc_sl2%+}" "$_pc_mf" "$_pc_pl"
+    "${_pc_ss// /-}" "$_pc_sl" "${_pc_sl2%+}" "$_pc_mf" "$_pc_pl" "$_pc_ma"
 }
 
 plan_cache_lookup() {   # $1=sel $2=stage.map $3=stage.list → 命中置 PC_* 并 return 0
@@ -2161,6 +2170,9 @@ do_apply() {
     [ "${CFS_SKIP_CLOCK:-0}" = "1" ] || { apply_msg "检查时钟字体配套…"; ensure_clock_companion "$sel"; }
     # 缓存命中时由 decorate_clock_map 现场补 clock 行，不再删除整份计划缓存。
     # ★ 2026-10-30（性能）：先查计划缓存 —— 同一字体 + 同一组开关直接复用上次结果
+    if command -v mf_ensure_targets >/dev/null 2>&1; then
+      mf_ensure_targets >/dev/null 2>&1 || true
+    fi
     _eff_scope "$sel"
     scope="$EFF_SCOPE"
     # ★ 2026-11-20：时钟开启时仍然允许命中带 clock 行的计划缓存。
@@ -2721,6 +2733,9 @@ ${_oldr}
   commit_payload "$stage" "$mode"
   repair_payload_from_map
   prune_wrapped_ttc
+  if command -v mf_prune_variants >/dev/null 2>&1; then
+    mf_prune_variants "$MODDIR" >/dev/null 2>&1 || true
+  fi
   echo "$sel" > "$MODDIR/pending_font"
   echo "$sel" > "$STATEDIR/last_selection"
   # 本次是用户真正切换，允许后续后台预热重新补 TTC
@@ -3660,7 +3675,11 @@ case "${1:-}" in
     # 同 do_apply：机型不会在运行中变化，只在缺失时补算（省十几次 getprop）
     [ -s "$MODDIR/current_rom" ] || refresh_rom
     p="$STATEDIR/plan.$$"
-    if [ "$sel" = none ]; then : > "$p"; sc=none; else sc=$(make_plan "$sel" "$p"); fi
+    if [ "$sel" = none ]; then : > "$p"; sc=none; else
+      MF_SKIP_VARIANTS=1
+      export MF_SKIP_VARIANTS
+      sc=$(make_plan "$sel" "$p")
+    fi
     echo "PLAN:$sc:$(wc -l < "$p" | tr -d ' ')"
     rm -f "$p"
     ;;
@@ -3975,7 +3994,7 @@ case "${1:-}" in
           targets_only|skip_other_lang|keep_serif|keep_italic_mono|keep_bold|\
           only_system_fonts|system_and_product|skip_vendor_fonts|main_only|\
           ttc_cn_only|ttc_all_faces|ttc_no_mix|mount_system_only|mount_in_service|\
-          dry_run|no_auto_disable|no_rescue|no_auto_reapply|no_boot_selfcheck)
+          dry_run|no_auto_disable|no_rescue|no_auto_reapply|no_boot_selfcheck|metrics_align)
             # ★ 2026-10-24 高级设置 B1/B2/B4/B5/B6：一律 0/1，默认关 = 行为不变
             case "$4" in 0|1) ;; *) echo "ERROR:取值只能是 0 或 1"; exit 1 ;; esac ;;
           skip_vendor_dirs|whitelist|blacklist|exclude_dirs|force_list)
@@ -4032,7 +4051,7 @@ case "${1:-}" in
                   keep_misans keep_flyme no_theme_phys \
                   keep_mitype keep_oppo keep_vivo keep_harmony keep_roboto flyme_core chcon_fonts flyme_scan \
                   hotboot_watchdog hotboot_kill theme_phys keep_secnum \
-                  allow_sym allow_vadj force_manager; do
+                  allow_sym allow_vadj force_manager metrics_align; do
           case "$_k" in
             # ★ 2026-10-25：回显不用「生效值」，避免 dump 去扫字体配置（手机上要几秒，
             #   会把整个界面卡住）。界面只显示用户设置过的值即可。
@@ -4043,6 +4062,7 @@ case "${1:-}" in
             mount_retry) _v=$(cfg_get "$_k" 3) ;;
             mount_delay) _v=$(cfg_get "$_k" 0) ;;
             ttc_cn_only) _v=$(cfg_get "$_k" 1) ;;
+            metrics_align) _v=$(cfg_get "$_k" 1) ;;
             keep_lang|keep_special|theme_fonts|keep_lockscreen) _v=$(cfg_get "$_k" 0) ;;
             *) _v=$(cfg_get "$_k" 0) ;;
           esac
@@ -4244,4 +4264,3 @@ case "${1:-}" in
     exit 2
     ;;
 esac
-
