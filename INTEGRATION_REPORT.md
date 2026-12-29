@@ -8,11 +8,11 @@
 | --- | --- |
 | 分支 | `integrate/upstream-v1.6.6` |
 | 上游元数据合并 | `4af92be`，保留 fork 既有更新历史。 |
-| 源码整合提交 | `b14c7de2a88c76e8068a650dc543e0ab891b9723` |
+| 最终包源码提交 | `b01709ee2cebe05b487aff9c4cc0541f3e175a47`；基础整合提交 `b14c7de`。 |
 | 测试版本 | `v1.6.6.1 / versionCode 160601 / build 1229-fork1` |
 | 安装包 | `dist/custom-font-switcher-v1.6.6.1.zip` |
-| 大小与文件数 | 1,040,112 字节；67 个文件。 |
-| SHA-256 | `c8300a64cc590cd81a49ded9cbdd2c97ef5955a54ba12611d73f348af963ba86` |
+| 大小与文件数 | 1,040,440 字节；67 个文件。 |
+| SHA-256 | `66ff629ccfb7dc5fe2f47f1b82acd45f00d9c8733991656e8ce4e679ca7dfa8b` |
 | 原修复基线 | fork `d4f4ff0 / v1.6.5.3`，原包已保留在 `.analysis/releases/fork-v1.6.5.3.zip`。 |
 | 上游来源 | 真实 v1.6.6 ZIP，SHA-256 `ffebe97864448a09048c5db9b25a47aaef3dcb4e3bcd1f06544b281cb6707767`。 |
 
@@ -24,6 +24,7 @@
 - 同步上游开机救援隔离备份、启动成功与超时判定、时钟生成任务、可选 Native 管理、诊断和界面变化。
 - 修正后台 `update.sh`、WebUI 新旧两套主模块更新入口及在线更新日志来源。主模块只接受 Alex-wangwang 的包，移除原作者 Worker / OSS 主模块兜底；插件来源保持独立。
 - 更新信息要求有效摘要与 fork 包路径；实际在线安装前核对 SHA-256、模块 ID、版本及 versionCode。错误的后续响应不会覆盖已选中的较新有效元数据。
+- WebUI 优先通过 Releases API 读取发布说明的隐藏构建元数据，并核对 API 中附件的摘要、大小和版本；避免浏览器跨域附件重定向，也不依赖 main 已同步。实际只读 GET 核实 API 允许跨域。
 - 新增跨平台 Python 构建器，统一生成 ZIP、完整日志、更新元数据与构建信息；保留旧版通用 ZIP 文件名。ZIP 使用 POSIX 路径、LF 文本、固定时间戳和必要的 Unix 可执行权限。
 - 发布工作流只允许用户 fork，检出所选提交，默认测试预发布，先建草稿并回读附件验证，不执行 Git 推送。原作者 OSS 镜像在 fork 默认跳过。
 - 修复原仓库 3 个 Windows 脚本的索引换行规范化差异，不改变其功能；新的构建 PowerShell 入口同时去除旧 BOM 并使用统一构建器。
@@ -34,7 +35,7 @@
 | 检查 | 结果 |
 | --- | --- |
 | Python 行为与构建用例 | 18 个用例全部通过：度量 6、更新流程 8、打包 2、发布脚本 2。 |
-| JavaScript 用例 | 7 个全部通过，含活跃 WebUI 拒绝上游包、选择 fork 备用源及失败后清理旧更新状态。 |
+| JavaScript 用例 | 10 个全部通过，含活跃 WebUI 拒绝上游包、选择 fork 备用源、失败清理旧状态，以及 Releases API 解析与附件数据一致性。 |
 | Shell 语法 | 38 个脚本通过 `bash -n`。 |
 | JavaScript 语法 | 4 个独立文件、3 个 HTML 内联脚本通过 Node 解析。 |
 | Python 语法 | 8 个脚本/测试文件通过 AST 解析。 |
