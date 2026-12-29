@@ -22222,7 +22222,6 @@ function parseKV(out) {
 }
 
 // 主模块只跟随自用 fork，插件保持各自原有的更新来源。
-const MIRROR_UPDATE_JSON = CFSModuleUpdates.urls[0];
 const UPD_JSON_URLS = CFSModuleUpdates.urls;
 let updateBusy = false;
 
@@ -22265,8 +22264,8 @@ async function checkUpdate(force) {
       try {
         const r = await withTimeout(fetch(url + "?t=" + Date.now(), { cache: "no-store" }), 3000);
         if (r && r.ok) {
-          const j = await r.json();
-          if (CFSModuleUpdates.isValidManifest(j)) { json = j; break; }
+          const j = CFSModuleUpdates.parseManifest(await r.json());
+          if (j) { json = j; break; }
         }
       } catch (e) {
         errMsg = errText(e);
@@ -22629,8 +22628,9 @@ async function loadOnlineChangelog() {
           const bust = (url.includes("?") ? "&" : "?") + "t=" + Date.now();
           const r = await withTimeout(fetch(url + bust, { cache: "no-store" }), 3000);
           if (r && r.ok) {
-            const candidate = await r.json();
-            if (isEngine || CFSModuleUpdates.isValidManifest(candidate)) { json = candidate; break; }
+            const response = await r.json();
+            const candidate = isEngine ? response : CFSModuleUpdates.parseManifest(response);
+            if (candidate) { json = candidate; break; }
           }
         } catch (e) { /* 换下一个源 */ }
       }
@@ -23167,8 +23167,8 @@ async function updCheck(manual) {
     try {
       const r = await withTimeout(fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" }), 3000);
       if (!r.ok) continue;
-      const tmp = await r.json();
-      if (CFSModuleUpdates.isValidManifest(tmp)) { j = tmp; break; }
+      const tmp = CFSModuleUpdates.parseManifest(await r.json());
+      if (tmp) { j = tmp; break; }
     } catch (e) {}
   }
   if (!j) {

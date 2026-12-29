@@ -24,6 +24,7 @@ class BuildPackage(unittest.TestCase):
             manifest = json.loads((output / 'manager-update.json').read_text())
             self.assertEqual(hashlib.sha256(first).hexdigest(), manifest['sha256'])
             self.assertEqual(len(first), manifest['size'])
+            self.assertIn('<!-- cfs-module-update', (output / 'notes.md').read_text(encoding='utf-8'))
             with zipfile.ZipFile(package_path) as package:
                 self.assertIsNone(package.testzip())
                 self.assertTrue(all('\\' not in name and not name.startswith('/') for name in package.namelist()))

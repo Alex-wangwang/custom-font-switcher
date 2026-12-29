@@ -81,7 +81,8 @@ def build(output: Path) -> dict:
         (output / name).write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
     (output / 'CHANGELOG.md').write_bytes(changelog)
     section = changelog.decode('utf-8').split('\n## ', 1)[0]
-    (output / 'notes.md').write_text(section + '\n', encoding='utf-8', newline='\n')
+    release_metadata = '\n\n<!-- cfs-module-update\n' + json.dumps(manifest, indent=2) + '\n-->\n'
+    (output / 'notes.md').write_text(section + release_metadata, encoding='utf-8', newline='\n')
     (output / (filename + '.sha256')).write_text(f'{digest}  {filename}\n', encoding='ascii')
     shutil.copyfile(archive, output / 'custom-font-switcher.zip')
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True)

@@ -14,7 +14,7 @@ function manifest(overrides = {}) {
 }
 
 test('main module queries only the personal fork', () => {
-  assert.equal(channel.urls.length, 3);
+  assert.equal(channel.urls.length, 4);
   for (const url of channel.urls) {
     assert.ok(url.includes('Alex-wangwang/custom-font-switcher'));
     assert.ok(!url.includes('ayss2188'));
@@ -63,6 +63,34 @@ function updateUI(responses) {
   vm.runInContext(html.slice(start, end), context);
   return {context, calls, check: () => vm.runInContext('updCheck(true)', context)};
 }
+
+function release(value = manifest({size: 123})) {
+  return {tag_name: value.version, draft: false, prerelease: false,
+    body: '<!-- cfs-module-update\n' + JSON.stringify(value) + '\n-->',
+    assets: [{browser_download_url: value.zipUrl, size: value.size, digest: 'sha256:' + value.sha256}]};
+}
+
+test('reads a stable release through the browser-friendly API', () => {
+  assert.deepEqual(channel.parseManifest(release()), manifest({size: 123}));
+  assert.equal(channel.parseManifest({...release(), prerelease: true}), null);
+  assert.equal(channel.parseManifest({...release(), draft: true}), null);
+});
+
+test('rejects release notes when uploaded asset metadata differs', () => {
+  const value = release();
+  value.assets[0].digest = 'sha256:' + 'f'.repeat(64);
+  assert.equal(channel.parseManifest(value), null);
+  assert.equal(channel.parseManifest({...release(), tag_name: 'v1.6.6'}), null);
+});
+
+test('active WebUI obtains a release without an asset redirect or main update', async () => {
+  const ui = updateUI([release()]);
+  await ui.check();
+  assert.equal(ui.context.UPD2.newCode, 160602);
+  assert.equal(ui.context.UPD2.has, true);
+  assert.ok(ui.calls[0].startsWith('https://api.github.com/'));
+  assert.equal(ui.calls.length, 1);
+});
 
 test('active WebUI rejects upstream metadata and selects a fork fallback', async () => {
   const official = manifest({versionCode: 999999,
