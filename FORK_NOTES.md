@@ -1,0 +1,54 @@
+# 自用分支说明
+
+本分支供 Alex-wangwang 自用维护，基于暗影双生的 Custom Font Switcher。保留原作者署名和历史。用户明确要求不向原作者仓库推送或提交 PR、Issue 等内容。
+
+## 当前测试版本
+
+`v1.6.6.1 / 160601`：整合上游真实 v1.6.6 主模块发布包，保留 v1.6.5.3 的 HyperOS 状态栏时钟与网速度量对齐修复。
+
+- `metricsfix.sh` 及其字体应用、计划缓存、开机采集和诊断接入保留。
+- 同步上游开机救援、时钟生成、Native 管理、诊断与界面变化。
+- 主模块前后台均只接受本 fork 的 Release 安装包，不回退到作者的主模块；摘要、模块 ID 和目标版本不匹配时停止在线安装。
+- Hook、Native、字体工具箱继续沿用各自官方来源与原有校验，属于可选组件。
+- 新的主模块更新元数据随本 fork Release 上传，不依赖将修复先合入 `main`。根目录两份更新 JSON 暂记录已实际发布的 v1.6.5.3，新的元数据在 `dist/` 中生成，避免提前宣告尚不存在的下载包。
+
+## 本地构建与验证
+
+需要 Python 3.10+；静态检查及测试另外使用 Bash（Windows 可使用 Git Bash）和 Node.js。无额外 Python 包依赖。
+
+```powershell
+python -m unittest discover -s tests -v
+node --test tests/update-channel.test.cjs
+python scripts/check_syntax.py
+python scripts/build.py
+```
+
+Windows 的 `scripts/build.ps1` 和 Linux / macOS 的 `scripts/build.sh` 调用同一打包器。产物包括：
+
+- `dist/custom-font-switcher-v1.6.6.1.zip`：当前自用测试安装包。
+- `dist/custom-font-switcher.zip`：同一包的兼容文件名。
+- `dist/update.json`、`dist/manager-update.json`：与实际 ZIP 摘要一致的更新元数据。
+- `dist/CHANGELOG.md`：完整历史；`dist/notes.md`：本版说明。
+- `dist/build-info.json`、版本 ZIP 对应 `.sha256`：构建来源和摘要。
+
+打包器固定 ZIP 内路径、文件顺序和时间戳，写入 Unix 权限，拒绝错误换行、版本和更新通道。同一环境及同一模块内容可重复生成相同 ZIP。原始分析材料在 `.analysis/`，不会放入安装包或自动提交。
+
+## 手机验证
+
+当前只完成电脑端验证；最终显示和开机行为需要在原问题手机上确认。
+
+1. 在 Root 管理器中覆盖安装测试 ZIP，完整重启一次。
+2. 打开模块，重新应用之前使用的字体，再完整重启一次。
+3. 核对状态栏时钟、网速是否上下居中，普通界面和应用字体是否正常。
+4. 再完整重启一次，确认位置保持、字体仍生效，没有意外进入无字体或救援状态。
+5. 如使用组合字体，检查中英文搭配；选择“无字体”时按原规则完整重启并确认系统字体恢复。
+6. 若使用 Native / Hook，分别核对组件状态和常用 App；没有使用时不必为本次升级额外安装。
+
+原来的 `v1.6.5.3` ZIP 保存在 `.analysis/releases/fork-v1.6.5.3.zip`，可在需要时用管理器手动覆盖回退并完整重启。不要通过故意破坏启动来验证救援。
+
+## 后续发布规则
+
+- 本次未向远程推送，也未发布新 Release。
+- 发布工作流只允许 `Alex-wangwang/custom-font-switcher`，检出手动选择的提交；默认发测试预发布，先建草稿并回读安装包核对后再公开。
+- 同一版本不覆盖附件；内容改变后递增版本号。正式包经过手机确认后再发布为稳定版本，稳定 Release 会供 `releases/latest/download/manager-update.json` 使用。
+- 不执行向上游提交内容的操作；本地 `upstream` 推送地址设为 `DISABLED`，默认推送目标为用户 fork。原作者 OSS 镜像工作流在此 fork 默认跳过。
