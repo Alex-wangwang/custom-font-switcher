@@ -672,6 +672,9 @@ do_status() {
   echo "   已经生效：$(count_applied) 个"
   echo "   现场挂载：${n_live:-0} 个（本次"不重启生效"挂的，可单独撤销）"
   echo "   命名空间：$( [ -n "$NS" ] && echo '需要 nsenter（su ≠ init）' || echo '与 init 相同' )"
+  if [ -e "$MODDIR/rescued" ]; then
+    echo "   ⚠ 上次开机未完成，已触发救援并恢复无字体；备份在 $STATEDIR/rescue"
+  fi
 }
 
 # ===========================================================================

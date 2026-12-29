@@ -1,3 +1,5 @@
+> 此处为 Alex-wangwang 的自用维护分支：整合上游 v1.6.6 并保留 HyperOS 时钟/网速度量修复。当前构建及测试包说明见 [FORK_NOTES.md](FORK_NOTES.md)。下方保留原项目文档，其中原版下载与反馈入口不代表本分支发布渠道。
+
 <a id="top"></a>
 
 <div align="center">

@@ -9,6 +9,30 @@
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDggMTA4IiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPHJlY3Qgd2lkdGg9IjEwOCIgaGVpZ2h0PSIxMDgiIGZpbGw9IiMyNTYzRUIiLz4KICA8cGF0aCBkPSJNMTYsNzYgTDE2LDYyIEMxNiw0MiAzMywyOCA1NCwyOCBDNzUsMjggOTIsNDIgOTIsNjIgTDkyLDc2IEw3OCw3NiBMNzgsNjIgQzc4LDQ5IDY4LDQxIDU0LDQxIEM0MCw0MSAzMCw0OSAzMCw2MiBMMzAsNzYgWiIgZmlsbD0iI0ZGRkZGRiIvPgogIDxwYXRoIGQ9Ik0yMCw4MiBMMjAsNzYgTDM0LDc2IEwzNCw4MiBaIE03NCw4MiBMNzQsNzYgTDg4LDc2IEw4OCw4MiBaIiBmaWxsPSIjRkZGRkZGIi8+Cjwvc3ZnPg==">
 <title>自定义字体切换模块</title>
 <style>
+  /* 自定义勾选框：跟随主题卡片透明度，不再使用系统白色方块 */
+  input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--card);
+    color: var(--text);
+    vertical-align: middle;
+    position: relative;
+    flex: 0 0 auto;
+    box-shadow: none;
+  }
+  input[type="checkbox"]:checked {
+    background-color: var(--pending-blue);
+    border-color: var(--pending-blue);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7.2' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px;
+  }
+  input[type="checkbox"]:disabled { opacity: .45; }
   html { background: var(--bg); }
   :root {
     --accent: #7C5CFF;
@@ -1300,6 +1324,20 @@ body { min-height: 100%; }
   body.cfs-hide-update #updateBlock, body.cfs-hide-update #updateBanner { display: none !important; }
   body.cfs-hide-google #googleBlock { display: none !important; }
   body.cfs-hide-feedback #fbkEntryBlock { display: none !important; }
+  body.cfs-hide-hook-entry #hookEntryDivider,
+  body.cfs-hide-hook-entry #hookEntryTitle,
+  body.cfs-hide-hook-entry #hookEntryHint,
+  body.cfs-hide-hook-entry #hookEntryActions,
+  body.cfs-hide-hook-entry #hookEntryUsage { display: none !important; }
+  body.cfs-hide-hook-update #hookUpdateStatus,
+  body.cfs-hide-hook-update #hookUpdateActions { display: none !important; }
+  body.cfs-hide-native-entry #nativeEntryDivider,
+  body.cfs-hide-native-entry #nativeEntryTitle,
+  body.cfs-hide-native-entry #nativeEntryHint,
+  body.cfs-hide-native-entry #fbNativeUninstallRow,
+  body.cfs-hide-native-entry #nativeEntryPrereq { display: none !important; }
+  body.cfs-hide-native-update #fbNativeStatusBox,
+  body.cfs-hide-native-update #nativeUpdateActions { display: none !important; }
   body.cfs-list-compact .font-card { padding: 8px 10px !important; }
 
   /* ★ 2026-10-25 背景图层 */
@@ -2010,6 +2048,7 @@ body { min-height: 100%; }
   #ftColorResult .switch-row .t { color: var(--text) !important; }
   #ftColorResult .switch-row .d { color: var(--text-dim) !important; }
 </style>
+<script src="update-channel.js"></script>
 <script>
   window.__bgW = window.innerWidth;
   window.__bgH = window.innerHeight;
@@ -2204,6 +2243,7 @@ try {
   <div class="g-hint fade" id="googleIntro">
     <b>原理</b>：停用 GMS 字体提供器，并由 FontBridge Hook 接管 Google 应用的字体读取，让 Chrome、Play 商店、Gmail 等使用系统字体（= 你的字体）。<br>
     <b>使用前提</b>：必须先安装 FontBridge Hook，并在 LSPosed 中启用、勾选对应 Google 应用；只开“兼容”不装 Hook，部分应用仍然不会生效。<br>
+    <b>作用域规则</b>：Play 商店和 Play 服务都勾选可直接开启；只勾选 Play 服务不允许开启；只勾选 Play 商店会提示兼容可能不完整，可选择“强开”；两者都不勾选不允许开启。<br>
     <b>副作用</b>：个别 Google 应用（如 Gemini）可能拿不到字体而<b>闪退或排版异常</b>，遇到就把这里关掉并重启应用。<br>
     <b>修复兼容</b>：重新停用 GMS 字体 provider、封堵缓存、停用 Scheduler；只有已开启兼容时可用。<br>
     <b>Play 商店</b>：由 FontBridge Hook 接管；关闭兼容会恢复原字体。
@@ -2224,9 +2264,15 @@ try {
     </div>
     <div id="adaptPanel" style="flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 16px 24px"></div>
   </div>
-<div class="divider"></div>
+  <div class="divider" id="webviewEntryDivider" style="display:none"></div>
+  <div class="switch-row fade" id="webviewEntry" style="display:none" onclick="fontBridgeNativeManageAppsOpen()">
+    <div>
+    <div class="t">WebUI 替换</div>
+      <div class="d">WebView 网页字体替换 · CDP 注入</div>
+    </div>
+    <div class="row-arrow">›</div>
+  </div>
 
-  
   <div class="divider" id="fontToolsTopDiv" style="display:none"></div>
   <div id="fontToolsCard" style="display:none">
   <div class="switch-row fade" onclick="fontToolsOpen()">
@@ -2241,7 +2287,15 @@ try {
   <div class="switch-row fade" id="advEntryBtn" onclick="advOpen()" style="display:none">
     <div>
       <div class="t">高级设置</div>
-      <div class="d">界面自定义 · 调试 · 缓存 · 专区</div>
+      <div class="d">调试 · 缓存 · 专区</div>
+    </div>
+    <div class="row-arrow">›</div>
+  </div>
+  <div class="divider" id="uiEntryDivider"></div>
+  <div class="switch-row fade" id="uiEntryBtn" onclick="uiCustomOpen()">
+    <div>
+      <div class="t">界面自定义</div>
+      <div class="d">背景 · 配色 · 隐藏区域 · 显示选项</div>
     </div>
     <div class="row-arrow">›</div>
   </div>
@@ -2249,32 +2303,57 @@ try {
   <div class="switch-row fade" onclick="aboutOpen()">
     <div>
       <div class="t">关于与更多</div>
-      <div class="d">开发者 · 项目主页 · 反馈</div>
+      <div class="d">开发者 · 项目主页 · 反馈 · 捐赠</div>
     </div>
     <div class="row-arrow">›</div>
   </div>
-  <div class="divider"></div>
-  <div class="section-title fade"><span>FontBridge（Hook）</span></div>
-  <div class="g-hint vpn-tip fade" style="margin:-2px 0 10px">
+  <div class="divider" id="hookEntryDivider"></div>
+  <div class="section-title fade" id="hookEntryTitle"><span>FontBridge（Hook）</span></div>
+  <div class="g-hint vpn-tip fade" id="hookEntryHint" style="margin:-2px 0 10px">
     <b>说明：</b>更新信息和更新日志走阿里云，国内可直连；模块包下载支持阿里云 OSS / GitHub，GitHub 可能需要 VPN。
   </div>
-  <div class="status-box fade">
+  <div class="status-box fade" id="hookUpdateStatus">
     <div class="status-row"><span class="label">当前版本</span><span class="value" id="fontBridgeLabel">正在检测…</span></div>
     <div class="status-row"><span class="label">最新版本</span><span class="value" id="fontBridgeLatestLabel">正在检测…</span></div>
     <div class="status-row"><span class="label">LSPosed</span><span class="value" id="fontBridgeLsposedLabel">正在检测…</span></div>
+    <div class="status-row"><span class="label">Zygisk 增强</span><span class="value" id="fontBridgeEnhanceLabel">检测中…</span></div>
   </div>
-  <div class="btn-row fade">
+  <div class="btn-row fade" id="hookUpdateActions">
     <button class="g-btn" onclick="fontBridgeAction('check')">检测更新</button>
     <button class="g-btn" onclick="fontBridgeChangelog()">更新日志</button>
     <button class="g-btn" id="fontBridgeInstallBtn" onclick="fontBridgeInstallButton()">安装 / 更新</button>
   </div>
-  <div class="btn-row fade">
+  <div class="btn-row fade" id="hookEntryActions">
     <button class="g-btn" onclick="detectLsp(this)">检测 LSPosed</button>
     <button class="g-btn" onclick="fontBridgeAction('open')">打开 LSPosed</button>
     <button class="g-btn danger" id="fontBridgeUninstallBtn" onclick="fontBridgeAction('uninstall')">卸载 FontBridge</button>
   </div>
-  <div class="g-hint fade"><b>用途</b>：让勾选的第三方 App 内置 GoogleSans/ProductSans 跟随系统字体；普通 Java 字体有效，Flutter/native 自绘字体需要后续 native 层。<br>
-    <b>使用</b>：先安装 FontBridge，再到 LSPosed 里启用 FontBridge 并勾选目标 App，重启目标 App 或手机。</div>
+  <div class="g-hint fade" id="hookEntryUsage"><b>用途</b>：让勾选的第三方 App 内置 GoogleSans/ProductSans 跟随系统字体。Hook 只负责应用内 Java 字体，不处理 WebView。<br>
+    <b>使用</b>：先安装 FontBridge，再到 LSPosed 里启用 FontBridge 并勾选目标 App，重启目标 App 或手机。<br>
+    <b>增强模式</b>：同时安装 FontBridge Hook 和 FontBridge Native（Zygisk）后自动进入，额外支持系统字体文件重定向；WebView 网页字体由单独的 WebUI 替换负责。只装 Hook 时为基础模式。</div>
+
+  <div class="divider fade" id="nativeEntryDivider"></div>
+  <div class="section-title fade" id="nativeEntryTitle"><span>FontBridge Native（Zygisk）</span></div>
+  <div class="g-hint vpn-tip fade" id="nativeEntryHint" style="margin:-2px 0 10px">
+    <b>说明：</b>更新信息和更新日志走阿里云，国内可直连；模块包下载支持阿里云 OSS / GitHub，GitHub 可能需要 VPN。
+  </div>
+  <div class="status-box fade" id="fbNativeStatusBox">
+    <div class="status-row" id="fbNativeRowRuntime"><span class="label">运行环境</span><span class="value" id="fbNativeRuntimeLabel">—</span></div>
+    <div class="status-row" id="fbNativeRowZygisk"><span class="label">Zygisk</span><span class="value" id="fbNativeZygiskLabel">—</span></div>
+    <div class="status-row"><span class="label">当前版本</span><span class="value" id="fbNativeVersionLabel">—</span></div>
+    <div class="status-row"><span class="label">最新版本</span><span class="value" id="fbNativeLatestLabel">—</span></div>
+    <div class="status-row" id="fbNativeRowWebview"><span class="label">WebUI 替换</span><span class="value" id="fbNativeWebviewLabel">—</span></div>
+  </div>
+  <div class="btn-row fade" id="nativeUpdateActions">
+    <button class="g-btn" id="fbNativeCheckBtn" onclick="fontBridgeNativeCheck()">检测更新</button>
+    <button class="g-btn" id="fbNativeChangelogBtn" onclick="fontBridgeNativeChangelog()">更新日志</button>
+    <button class="g-btn" id="fbNativeInstallBtn" onclick="fontBridgeNativeInstallFlow()">安装 / 更新</button>
+  </div>
+  <div class="btn-row fade" id="fbNativeUninstallRow" style="display:none">
+    <button class="g-btn danger" id="fbNativeUninstallBtn" onclick="fontBridgeNativeUninstall()">卸载 Native</button>
+  </div>
+  <input type="file" id="fbNativeZipInput" accept=".zip,application/zip" style="display:none" onchange="onNativeZipPicked(this)">
+  <div class="g-hint fade" id="nativeEntryPrereq"><b>前提</b>：KernelSU（负责 root 和模块安装）+ Zygisk Next（负责把 Native 的 Zygisk 模块注入应用进程）。缺少 Zygisk Next 时模块能装但不会加载。Native 不内置，只能在线下载或本地 ZIP 安装。<br><b>WebUI 替换：</b>由 Zygisk Native 开启 WebView 调试，再由 CdpDaemon 通过 CDP 注入网页字体；Hook 字体设置独立。</div>
 
   <div class="divider" id="hookEngineDivider"></div>
   <div class="section-title about-update-sep" id="aboutEngineTitle"><span>字体工具箱更新</span></div>
@@ -2303,13 +2382,15 @@ try {
     <button class="g-btn" id="engineCheckBtn" onclick="engineAction('check')" style="display:none">检查更新</button>
     <button class="g-btn" id="engineLogBtn" onclick="engineAction('changelog')" style="display:none">更新日志</button>
     <button class="g-btn" id="engineInstallBtn" onclick="engineAction('install')">安装 / 更新</button>
+  </div>
+  <div class="btn-row fade" id="fontToolsUninstallRow" style="margin-top:8px">
     <button class="g-btn" id="engineRemoveBtn" onclick="engineAction('uninstall')" style="display:none">卸载</button>
   </div>
   </div>      </div>
       <div class="divider"></div>
       <div class="section-title about-update-sep"><span>模块更新</span></div>
   <div class="g-hint vpn-tip fade" style="margin:-2px 0 10px">
-    <b>说明：</b>更新信息和更新日志走阿里云，国内可直连；模块包下载支持阿里云 OSS / GitHub，GitHub 可能需要 VPN。
+    <b>说明：</b>当前为个人维护版本，主模块仅从 Alex-wangwang 的 GitHub Release 更新；安装后需要完整重启。
   </div>
   <div class="status-box fade">
     <div class="status-row">
@@ -3108,6 +3189,9 @@ function ksuExec(cmd) {
       if (errno === 0) resolve(stdout);
       else reject(new Error(((stdout || "") + (stderr || "")).trim() || ("errno=" + errno)));
     };
+    // Do NOT force su -M for every command: fontctl/live.sh hot-apply must run
+    // in the manager's own mount namespace. Read-only status uses webroot
+    // snapshots instead; the few /data/adb writes below opt into -M explicitly.
     try { ksu.exec(cmd, "{}", cbName); } catch (e) { delete window[cbName]; reject(e); }
   });
 }
@@ -10412,21 +10496,32 @@ async function clockPreflight(id) {
   try {
     const o = String(await ksuExec(`sh ${MODDIR}/fontctl.sh clock-gen-bg ${shq(id)}`) || "");
     if (/^\s*ERROR/.test(o) || !/^OK:clock-gen-bg/m.test(o)) throw new Error(o.trim() || "启动生成失败");
-    let lastTxt = "", done = false;
-    for (let i = 0; i < 240 && !done; i++) {
+    let lastTxt = "", done = false, lastProgress = Date.now();
+    while (!done) {
       await new Promise(r => setTimeout(r, 500));
       let s = "";
       try { s = String(await ksuExec(`sh ${MODDIR}/fontctl.sh clock-gen-state ${shq(id)}`) || ""); } catch (e) {}
       const sm = s.match(/stage=(\w+)\s+(\d+)\/(\d+)\s*(.*)/);
       if (sm) {
         if (sm[1] === "done") { done = true; break; }
+        if (sm[1] === "error") throw new Error(s.trim());
         const txt = "正在生成时钟字体 " + sm[2] + "/" + sm[3] + (sm[4] ? "  " + sm[4] : "");
-        if (txt !== lastTxt) { lastTxt = txt; showToast(txt, false, 3000); }
+        if (txt !== lastTxt) { lastTxt = txt; lastProgress = Date.now(); showToast(txt, false, 3000); }
       } else if (/stage=error/.test(s)) {
         throw new Error(s.trim());
       }
+      // Do not treat a fixed elapsed time as failure. Only fail when the
+      // background generator process is actually gone (or reported error).
+      const alive = String(await ksuExec(`sh ${MODDIR}/fontctl.sh clock-gen-alive ${shq(id)}`) || "").trim();
+      if (!done && /^dead\b/.test(alive)) {
+        await new Promise(r => setTimeout(r, 700));
+        const s2 = String(await ksuExec(`sh ${MODDIR}/fontctl.sh clock-gen-state ${shq(id)}`) || "");
+        if (/stage=done/.test(s2)) { done = true; break; }
+        if (/stage=error/.test(s2)) throw new Error(s2.trim());
+        throw new Error("时钟生成进程已停止，请查看 state/logs/clock.log");
+      }
     }
-    if (!done) throw new Error("生成超时，请查看 state/logs/clock.log");
+    if (!done) throw new Error("时钟生成进程已停止，请查看 state/logs/clock.log");
     window.__clockGenerated = true;
     showToast("时钟字体配套已生成，继续切换");
     return true;
@@ -11142,6 +11237,7 @@ async function importMany(items) {
 const FB_ROOT = "/storage/emulated/0";
 const FB = {path: FB_ROOT, dirs: [], files: []};
 let FB_APK = false;
+let FB_APK_TARGET = "hook";
 let FB_LOCAL = false, FB_LOCAL_MULTI = false;
 const picked = new Map();   // 完整路径 -> {name, size}
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
@@ -11160,21 +11256,36 @@ function openBrowser() {
   updatePickCount();
   fbLoad(FB.path);
 }
-function openApkBrowser() {
+function openApkBrowser(target) {
   if (busy) return;
-  FB_APK = true; FB_ZIP = false; FB_CONV = false; FB_TTC = false; FB_DIR = false; FB_TTCBUILD = false;
+  try { fontToolsClose(); } catch (e) {}
+  busy = false;
+  window.__engineBusy = false;
+  try { picked.clear(); } catch (e) {}
+  closeBrowser();
+  FB_APK_TARGET = target === "native" ? "native" : "hook";
+  FB_LOCAL = false; FB_LOCAL_MULTI = false;
+  FB_APK = false; FB_ZIP = true; FB_CONV = false; FB_TTC = false; FB_DIR = false; FB_TTCBUILD = false;
+  FB_EXPORT = null;
   window.__apkPick = "";
-  document.querySelector("#sheet .fontact-title").textContent = "选择 FontBridge 安装包 ZIP";
+  window.__zipForApk = true;
+  document.querySelector("#sheet .fontact-title").textContent =
+    FB_APK_TARGET === "native" ? "选择 Native 安装包 ZIP" : "选择 FontBridge 安装包 ZIP";
+  const all = document.getElementById("fbAllBtn");
+  if (all) all.style.display = "none";
+  const clr = document.getElementById("fbClearBtn");
+  if (clr) clr.style.display = "none";
   const b = document.getElementById("fbImport");
   if (b) { b.style.display = ""; b.textContent = "选择安装包"; b.disabled = true; b.onclick = fbApkInstall; }
   FB.path = "/sdcard/Download";
   document.getElementById("sheet").classList.add("show");
-  fbLoad(FB.path);
+  fbMsg("正在读取文件列表…");
+  requestAnimationFrame(function () { setTimeout(function () { fbLoad("/sdcard/Download"); }, 0); });
 }
 
 function hookPickLocalZip() {
   // 本地 ZIP 统一走模块自带文件管理器，不再调用系统文件选择器。
-  openApkBrowser();
+  openApkBrowser("hook");
 }
 
 async function onHookZipPicked(inp) {
@@ -11210,8 +11321,13 @@ async function onHookZipPicked(inp) {
 function fbApkInstall() {
   const f = window.__apkPick;
   if (!f) return;
+  const target = FB_APK_TARGET;
   closeBrowser();
-  fontBridgeInstallZip(f);
+  if (target === "native") fontBridgeNativeInstallZip(f).catch(async e => {
+    showToast("安装失败：" + errText(e));
+    try { await refreshFontBridgeNative(); } catch (_) {}
+  });
+  else fontBridgeInstallZip(f);
 }
 
 function closeBrowser() {
@@ -11220,6 +11336,7 @@ function closeBrowser() {
   FB_DIR = false; FB_CONV = false; FB_ZIP = false; FB_TTC = false; FB_TTCBUILD = false; FB_APK = false;
   FB_LOCAL = false; FB_LOCAL_MULTI = false;
   window.__apkPick = "";
+  window.__zipForApk = false;
   const _fbApkBtn = document.getElementById("fbImport");
   if (_fbApkBtn && _fbApkBtn.onclick === fbApkInstall) { _fbApkBtn.onclick = fbImport; _fbApkBtn.textContent = "导入选中 (0)"; _fbApkBtn.disabled = true; }
   const _fbBtn = document.getElementById("fbImport");
@@ -11281,6 +11398,20 @@ function closeBrowser() {
   if (FB_CONV) { FB_CONV = false; }
   if (FB_TTC) { FB_TTC = false; const b = document.getElementById("fbImport"); if (b) { b.textContent = "导入选中 (0)"; b.disabled = true; b.onclick = fbImport; } }
   if (FB_APK) {
+    const allBtn = document.getElementById("fbAllBtn"); if (allBtn) allBtn.style.display = "none";
+    const clearBtn = document.getElementById("fbClearBtn"); if (clearBtn) clearBtn.style.display = "none";
+    const apkBtn = document.getElementById("fbImport");
+    if (apkBtn) { apkBtn.style.display = ""; apkBtn.textContent = "选择安装包"; apkBtn.disabled = !window.__apkPick; apkBtn.onclick = fbApkInstall; }
+    FB.dirs.forEach(dd => {
+      const it = document.createElement("div");
+      it.className = "pick-item";
+      const ico = document.createElement("span"); ico.className = "pico"; ico.textContent = "📁";
+      const nm = document.createElement("span"); nm.className = "pname"; nm.textContent = dd;
+      const ar = document.createElement("span"); ar.className = "arrow"; ar.textContent = "›";
+      it.append(ico, nm, ar);
+      it.onclick = () => fbLoad(joinPath(FB.path, dd));
+      document.getElementById("fbList").append(it);
+    });
     FB.files.filter(f => /\.zip$/i.test(f.n)).forEach(f => {
       const it = document.createElement("div");
       it.className = "pick-item" + (window.__apkPick === f.full ? " selected" : "");
@@ -11454,6 +11585,7 @@ async function fbLoad(path) {
   fbMsg("正在读取文件列表…");
   document.getElementById("fbPath").textContent = path;
   try {
+    const loadMode = FB_APK ? "apk" : (FB_LOCAL ? "local" : ((typeof FB_ZIP !== "undefined" && FB_ZIP) ? "zip" : "font"));
     const out = await ksuExec(`sh ${MODDIR}/fontctl.sh ${((typeof FB_ZIP !== "undefined" && FB_ZIP) || FB_APK) ? "lsz" : "lsf"} ${shq(_b64(path))}`);
     const dirs = [], files = [];
     let cur = path;
@@ -11469,7 +11601,7 @@ async function fbLoad(path) {
     FB.path = cur;
     FB.dirs = dirs;
     FB.files = files.map(f => ({...f, full: joinPath(cur, f.n)}));
-    renderBrowser();
+    renderBrowser(loadMode);
   } catch (e) {
     if (path !== FB_ROOT) { showToast("该目录无法读取，已回到根目录"); FB.path = FB_ROOT; fbLoad(FB_ROOT); }
     else fbMsg("读取失败：" + errText(e));
@@ -11477,7 +11609,11 @@ async function fbLoad(path) {
 }
 
 
-function renderBrowser() {
+function renderBrowser(loadMode) {
+  // ZIP/安装包模式永远不能落入字体选择分支（FB_LOCAL 可能被旧字体选择器遗留为 true）。
+  if (loadMode === "apk") { FB_APK = true; FB_LOCAL = false; }
+  else if (loadMode === "local") { FB_APK = false; FB_LOCAL = true; }
+  else if (loadMode === "zip") { FB_APK = false; FB_ZIP = true; }
   if (FB_LOCAL) {
     document.getElementById("fbPath").textContent = FB.path;
     const list = document.getElementById("fbList");
@@ -11661,21 +11797,36 @@ function renderBrowser() {
   });
 
   if (FB_ZIP) {
+    const isApk = !!window.__zipForApk;
     FB.files.filter(f => /\.zip$/i.test(f.n)).forEach(f => {
       const it = document.createElement("div");
-      it.className = "pick-item";
+      it.className = "pick-item" + (isApk && window.__apkPick === f.full ? " selected" : "");
       const nm = document.createElement("span"); nm.className = "pname"; nm.textContent = f.n;
       const sz = document.createElement("span"); sz.className = "psize"; sz.textContent = fmtSize(f.s);
       it.append(nm, sz);
       it.dataset.zip = f.full;
-      if (window.__zipPick === f.full) it.classList.add("selected");
-      it.onclick = () => engineZipPick(f.full);
+      if (!isApk && window.__zipPick === f.full) it.classList.add("selected");
+      it.onclick = () => {
+        if (isApk) {
+          window.__apkPick = f.full;
+          document.querySelectorAll("#fbList .pick-item").forEach(el => el.classList.remove("selected"));
+          it.classList.add("selected");
+          const b = document.getElementById("fbImport");
+          if (b) { b.textContent = "安装此 ZIP"; b.disabled = false; b.onclick = fbApkInstall; }
+        } else engineZipPick(f.full);
+      };
       document.getElementById("fbList").append(it);
     });
     if (!FB.files.some(f => /\.zip$/i.test(f.n))) {
       const tip = document.createElement("div");
       tip.className = "fb-msg"; tip.textContent = "这个文件夹里没有 zip";
       document.getElementById("fbList").append(tip);
+    }
+    if (isApk) {
+      const b = document.getElementById("fbImport");
+      if (b) { b.style.display = ""; b.textContent = "选择安装包"; b.disabled = !window.__apkPick; b.onclick = fbApkInstall; }
+      const a = document.getElementById("fbAllBtn"); if (a) a.style.display = "none";
+      const c = document.getElementById("fbClearBtn"); if (c) c.style.display = "none";
     }
     return;
   }
@@ -12384,6 +12535,7 @@ async function loadSettings() {
 const ADV_TREE = [
   {
     id: "ui", name: "界面自定义",
+    hideInAdvanced: true,
     desc: "只改外观和显示，不影响字体。改完立即生效；想还原点最下面的「恢复默认界面」。",
     children: [
       { id: "ui_bg", name: "设置背景图片",
@@ -12427,9 +12579,19 @@ const ADV_TREE = [
       { id: "sw_no_update_check", type: "switch", key: "__noUpdateCheck", uiOnly: 1,
         name: "完全关闭更新检查", desc: "连后台检查都不发。", hint: "想更新时去 GitHub 手动下。" },
       { id: "sw_hide_plugin_card", type: "switch", key: "__hidePluginCard", uiOnly: 1,
-        name: "隐藏字体工具箱卡片", desc: "隐藏插件更新区（含检查更新/下载/卸载）。" },
+        name: "隐藏字体工具箱更新区", desc: "隐藏插件版本信息、检查更新和下载区，连同分割线。" },
       { id: "sw_hide_font_tools", type: "switch", key: "__hideFontTools", uiOnly: 1,
-        name: "隐藏字体工具入口", desc: "隐藏主界面的「打开字体工具箱」。" },
+        name: "隐藏字体工具箱入口区", desc: "隐藏「打开字体工具箱」入口，连同分割线；更新区仍显示（卸载按钮在更新区）。" },
+      { id: "sw_hide_hook_entry", type: "switch", key: "__hideHookEntry", uiOnly: 1,
+        name: "隐藏 Hook 入口区", desc: "隐藏 Hook 标题、LSPosed 入口和卸载入口，连同分割线；更新区仍显示。" },
+      { id: "sw_hide_hook_update", type: "switch", key: "__hideHookUpdate", uiOnly: 1,
+        name: "隐藏 Hook 更新区", desc: "隐藏 Hook 版本状态、检测更新、更新日志和安装按钮。" },
+      { id: "sw_hide_native_entry", type: "switch", key: "__hideNativeEntry", uiOnly: 1,
+        name: "隐藏 Native 入口区", desc: "隐藏 Zygisk Native 标题、说明和卸载入口，连同分割线；更新区仍显示。" },
+      { id: "sw_hide_native_update", type: "switch", key: "__hideNativeUpdate", uiOnly: 1,
+        name: "隐藏 Native 更新区", desc: "隐藏 Native 版本状态、检测更新、更新日志和安装按钮。" },
+      { id: "sw_hide_webview", type: "switch", key: "__hideWebview", uiOnly: 1,
+    name: "隐藏 WebUI 替换入口", desc: "隐藏「WebUI 替换」入口和分割线。" },
       { id: "sw_no_engine_update", type: "switch", key: "__noEngineUpdate", uiOnly: 1,
         name: "关闭插件更新", desc: "不显示检查更新/下载安装，只能本地安装。" },
       { id: "sw_no_engine_probe", type: "switch", key: "__noEngineProbe", uiOnly: 1,
@@ -12959,6 +13121,7 @@ const ADV_TREE = [
 
 let __advTaps = 0, __advTimer = null;
 let __advPath = [];          // 当前路径（节点 id 数组）
+let __advUiOnly = false;
 
 const ROM_OPTS = [
   ["auto", "自动识别（推荐）"],
@@ -13124,7 +13287,7 @@ function advFind(path) {
 const UI_KEY = "cfs_ui";
 const UI_DEF = {
   accent: "", theme: "", titleSize: "", radius: "", density: "", listStyle: "",
-  anim: "1", hideUpdate: "0", hideGoogle: "0", hideAdapt: "0", hideManual: "0", hidePluginCard: "0", hideFontTools: "0", noEngineUpdate: "0", noEngineProbe: "0", hideFeedback: "0", hideDebug: "0",
+  anim: "1", hideUpdate: "0", hideGoogle: "0", hideAdapt: "0", hideManual: "0", hidePluginCard: "0", hideFontTools: "0", hideHookEntry: "0", hideHookUpdate: "0", hideNativeEntry: "0", hideNativeUpdate: "0", hideWebview: "0", noEngineUpdate: "0", noEngineProbe: "0", hideFeedback: "0", hideDebug: "0",
   simple: "0", longPress: "1", dblclick: "1", noUpdateCheck: "0",
   ab: "0",
   names: {}, bg: "", bgDim: "35", bgBlur: "6",
@@ -13654,6 +13817,22 @@ function uiHideFontTools(hide) {
   syncFontToolsVisibility(hide);
 }
 
+let webviewEntryHidden = false;
+
+function syncWebviewEntryVisibility() {
+  const row = document.getElementById("webviewEntry");
+  const div = document.getElementById("webviewEntryDivider");
+  const ready = (typeof fontBridgeNativeReady !== "undefined") && fontBridgeNativeReady;
+  const show = ready && !fontBridgeNativeRebootPending && !webviewEntryHidden;
+  if (row) row.style.display = show ? "" : "none";
+  if (div) div.style.display = show ? "" : "none";
+}
+
+function uiHideWebview(hide) {
+  webviewEntryHidden = !!hide;
+  syncWebviewEntryVisibility();
+}
+
 function _oldNormalize() {
   const nodes = Array.prototype.slice.call(document.body.children);
   nodes.forEach(function (el) {
@@ -13688,11 +13867,18 @@ function _oldNormalize() {
 }
 
 function uiApplySections() {
+  try {
+    document.body.classList.toggle("cfs-hide-hook-entry", UI.hideHookEntry === "1");
+    document.body.classList.toggle("cfs-hide-hook-update", UI.hideHookUpdate === "1");
+    document.body.classList.toggle("cfs-hide-native-entry", UI.hideNativeEntry === "1");
+    document.body.classList.toggle("cfs-hide-native-update", UI.hideNativeUpdate === "1");
+  } catch (e) {}
   uiHideRange("模块更新", UI.hideUpdate === "1" || UI.simple === "1");
   uiHideRange("Google 应用兼容", UI.hideGoogle === "1" || UI.simple === "1");
   uiHideManual(UI.hideManual === "1" || UI.simple === "1");
   try { uiHidePluginCard(UI.hidePluginCard === "1"); } catch (e) {}
   try { uiHideFontTools(UI.hideFontTools === "1"); } catch (e) {}
+  try { uiHideWebview(UI.hideWebview === "1"); } catch (e) {}
   try { uiHideAdapt(UI.hideAdapt === "1"); } catch (e) {}
   try { uiNormalizeDividers(); } catch (e) {}
   try {
@@ -13931,7 +14117,7 @@ function advRender() {
     try { cfsHeaderFix(); } catch (e) {}
   } catch (e) {}
 
-  const kids = ((node && node.children) || []).filter(Boolean);
+  const kids = ((node && node.children) || []).filter(k => !(!__advPath.length && k && k.hideInAdvanced));
   if (!kids.length) { box.innerHTML = '<div class="g-hint">（这一层还没有项目）</div>'; return; }
 
   let h = "";
@@ -14043,7 +14229,7 @@ function advRender() {
   // 界面自定义的开关初态
   try {
     const UIMAP = { "__anim": "anim", "__ab": "ab", "__hideUpdate": "hideUpdate", "__noUpdateCheck": "noUpdateCheck",
-                    "__hideGoogle": "hideGoogle", "__hideAdapt": "hideAdapt", "__hideManual": "hideManual", "__hidePluginCard": "hidePluginCard", "__hideFontTools": "hideFontTools", "__noEngineUpdate": "noEngineUpdate", "__noEngineProbe": "noEngineProbe", "__hideFeedback": "hideFeedback",
+                    "__hideGoogle": "hideGoogle", "__hideAdapt": "hideAdapt", "__hideManual": "hideManual", "__hidePluginCard": "hidePluginCard", "__hideFontTools": "hideFontTools", "__hideHookEntry": "hideHookEntry", "__hideHookUpdate": "hideHookUpdate", "__hideNativeEntry": "hideNativeEntry", "__hideNativeUpdate": "hideNativeUpdate", "__hideWebview": "hideWebview", "__noEngineUpdate": "noEngineUpdate", "__noEngineProbe": "noEngineProbe", "__hideFeedback": "hideFeedback",
                     "__simple": "simple", "__longPress": "longPress", "__dblclick": "dblclick" };
     Object.keys(UIMAP).forEach(k => {
       document.querySelectorAll('[data-key="' + k + '"]').forEach(el =>
@@ -14544,6 +14730,10 @@ function advEnter(id) {
 }
 
 function advBack() {
+  if (__advUiOnly && __advPath.length <= 1) {
+    if (typeof advClose === "function") advClose();
+    return;
+  }
   if (__advPath.length) __advPath.pop();
   advRender();
 }
@@ -14579,7 +14769,6 @@ function aboutOpen() {
     if (/^v?\d/.test(t)) av.textContent = t.startsWith("v") ? t : ("v" + t);
   }
   aboutApplySupport();
-  aboutLoadInfo();
   const _line = "自定义字体切换模块 · 版本 " + ((av && av.textContent) || "v1.6.5") +
       (__mainBuild ? " · 构建 " + __mainBuild : "");
   const foot = document.getElementById("aboutFoot");
@@ -14587,6 +14776,8 @@ function aboutOpen() {
   const mainFoot = document.getElementById("mainFoot");
   if (mainFoot) mainFoot.textContent = _line;
   sheet.classList.add("show");
+  // 先让面板出现，设备/系统信息在后台慢慢补，避免点入口时卡住。
+  setTimeout(() => { try { aboutLoadInfo(); } catch (e) {} }, 0);
 }
 
 function aboutClose() {
@@ -15036,6 +15227,7 @@ function advClose() {
     s.style.display = "";
   }
   __advPath = [];
+  __advUiOnly = false;
 }
 
 /* ★ 2026-10-25：高级入口 —— 输过一次口令就记住，主界面常驻一个卡片 */
@@ -15229,6 +15421,7 @@ function enginePickZip() {
   try { picked.clear(); } catch (e) {}
   FB_TTC = false; FB_DIR = false; FB_CONV = false;
   FB_ZIP = true;
+  window.__zipForApk = false;
   FB_EXPORT = null;
   const t = document.querySelector("#sheet .fontact-title");
   if (t) t.textContent = "选择字体工具箱 zip";
@@ -16985,7 +17178,10 @@ async function engineRefresh() {
       el.textContent = "检测失败（点这里重试）";
       return;
     }
-    out = "";
+  }
+  if (!String(out || "").trim()) {
+    el.textContent = "检测失败（点这里重试）";
+    return;
   }
   const ins = /INSTALLED=1/.test(out);
   const ver = (out.match(/^VERSION=(.*)$/m) || [])[1] || "";
@@ -16997,10 +17193,12 @@ async function engineRefresh() {
   try { syncFontToolsVisibility(null, ins); } catch (e) {}
   const ib = document.getElementById("engineInstallBtn");
   const rb = document.getElementById("engineRemoveBtn");
+  const ur = document.getElementById("fontToolsUninstallRow");
   const cb = document.getElementById("engineCheckBtn");
   const lb = document.getElementById("engineLogBtn");
   if (ib) { ib.style.display = ""; ib.textContent = ins ? "安装 / 更新" : "安装插件"; }
   if (rb) rb.style.display = ins ? "" : "none";
+  if (ur) ur.style.display = ins ? "" : "none";
   if (cb) cb.style.display = (UI.noEngineUpdate !== "1") ? "" : "none";
   if (lb) lb.style.display = "";
 
@@ -17171,18 +17369,32 @@ function advOpen() {
   const s = document.getElementById("advSheet");
   if (!s) { showToast("找不到高级设置面板（安装包不完整，请重装模块）"); return; }
   __advPath = [];
+  __advUiOnly = false;
   // ★ 2026-10-25 修（实测：口令对了却"没反应"）：
   //   原来只要 advRender() 抛一次异常，下面 add("show") 就执行不到 → 界面毫无反应。
   //   现在渲染单独兜住，并把显示写成内联样式，CSS 出问题也能弹出来。
-  try {
-    advRender();
-  } catch (e) {
-    showToast("渲染出错：" + ((e && e.message) || e));
-  }
   s.classList.add("show");
   s.style.visibility = "visible";
   s.style.transform = "none";
   s.style.display = "flex";
+  // 先显示面板，再在下一次绘制后填充内容，点击响应不被渲染阻塞。
+  setTimeout(() => {
+    try { advRender(); } catch (e) { showToast("渲染出错：" + ((e && e.message) || e)); }
+  }, 0);
+}
+
+function uiCustomOpen() {
+  const s = document.getElementById("advSheet");
+  if (!s) { showToast("找不到界面自定义面板（安装包不完整，请重装模块）"); return; }
+  __advPath = ["ui"];
+  __advUiOnly = true;
+  s.classList.add("show");
+  s.style.visibility = "visible";
+  s.style.transform = "none";
+  s.style.display = "flex";
+  setTimeout(() => {
+    try { advRender(); } catch (e) { showToast("渲染出错：" + ((e && e.message) || e)); }
+  }, 0);
 }
 
 async function advTap() {
@@ -17248,7 +17460,7 @@ async function toggleSetting(key) {
 
   if (key.indexOf("__") === 0) {
     const map = { "__anim": "anim", "__ab": "ab", "__hideUpdate": "hideUpdate", "__noUpdateCheck": "noUpdateCheck",
-                  "__hideGoogle": "hideGoogle", "__hideAdapt": "hideAdapt", "__hideManual": "hideManual", "__hidePluginCard": "hidePluginCard", "__hideFontTools": "hideFontTools", "__noEngineUpdate": "noEngineUpdate", "__noEngineProbe": "noEngineProbe", "__hideFeedback": "hideFeedback",
+                  "__hideGoogle": "hideGoogle", "__hideAdapt": "hideAdapt", "__hideManual": "hideManual", "__hidePluginCard": "hidePluginCard", "__hideFontTools": "hideFontTools", "__hideHookEntry": "hideHookEntry", "__hideHookUpdate": "hideHookUpdate", "__hideNativeEntry": "hideNativeEntry", "__hideNativeUpdate": "hideNativeUpdate", "__hideWebview": "hideWebview", "__noEngineUpdate": "noEngineUpdate", "__noEngineProbe": "noEngineProbe", "__hideFeedback": "hideFeedback",
                   "__simple": "simple", "__longPress": "longPress", "__dblclick": "dblclick" };
     const k2 = map[key];
     if (k2) { UI[k2] = UI[k2] === "1" ? "0" : "1"; uiSave(); advRender(); try { uiApplySections(); } catch (e) {} }
@@ -19346,7 +19558,7 @@ async function refreshGoogle(fresh) {
   try {
     // LSPosed scope may have changed while the user was in the LSPosed app.
     // Refresh FontBridge before the Google gate so it doesn't use stale scope state.
-    try { await refreshFontBridge(); } catch (e) {}
+    try { await refreshFontBridge(true); } catch (e) {}
     try { await refreshGoogleBridge(); } catch (e) {}
     // 进页面先用本地缓存判状态，绝不跑可能卡几分钟的 dumpsys；
     // 用户点“检测状态”时才传 fresh 做一次真实检测。
@@ -19421,45 +19633,79 @@ async function gmsBridgeAction(on) {
 }
 
 async function googleCheckAll() {
-  await refreshFontBridge();
+  await refreshFontBridge(true);
   await refreshGoogle(true);
   showToast("Google 兼容状态已更新");
 }
 
 async function googleAction(action) {
   if (busy) return;
+  let forceNoGmsEnable = false;
   if (action === "enable") {
     // 用户可能在页面刚打开、状态还在异步读取时直接点开启；
     // 这里强制再读一次，不能拿初始 false 去拦截。
-    try { await refreshFontBridge(); } catch (e) {}
+    try { await refreshFontBridge(true); } catch (e) {}
     const problems = [];
     if (!fontBridgeReady) problems.push("FontBridge Hook 未安装");
     if (!fontBridgeLsp) problems.push("LSPosed 未安装");
     else if (!fontBridgeLspEnabled) problems.push("LSPosed 里没有启用 FontBridge");
-    const required = window.__googleRequired || [];
-    const missing = required.filter(x => !lspScopeList.includes(x));
-    if (missing.length) problems.push("没有勾选：" + missing.map(x => x === "com.android.vending" ? "Play 商店" : "Google Play 服务").join(" / "));
     if (problems.length) {
       const res = await dialog({
         title: "还不能开启 Google 兼容",
         msg: problems.join("\n") + "\n\n请先处理上面的问题，再点开启。\n如果只是插件没装，可以在 FontBridge（Hook）卡片安装。",
         okText: "知道了",
-        altText: missing.length || (fontBridgeLsp && !fontBridgeLspEnabled) ? "打开 LSPosed" : "去安装 Hook",
+        altText: (fontBridgeLsp && !fontBridgeLspEnabled) ? "打开 LSPosed" : "去安装 Hook",
       });
       if (res === "alt") {
-        if (missing.length || (fontBridgeLsp && !fontBridgeLspEnabled)) await fontBridgeAction("open");
+        if (fontBridgeLsp && !fontBridgeLspEnabled) await fontBridgeAction("open");
         else await fontBridgeInstallFlow();
       }
       return;
+    }
+    const scopeInfo = googleScopeInfo(window.__googleRequired || [], lspScopeList);
+    if (scopeInfo.mode === "none") {
+      const res = await dialog({
+        title: "还不能开启 Google 兼容",
+        msg: "还没有勾选 Play 商店或 Google Play 服务，不能开启 Google 兼容。\n请先到 LSPosed 勾选 Play 商店（可同时勾选 Google Play 服务），再回来开启。",
+        okText: "知道了",
+        altText: fontBridgeLsp ? "打开 LSPosed" : "",
+      });
+      if (res === "alt" && fontBridgeLsp) await fontBridgeAction("open");
+      return;
+    }
+    if (scopeInfo.mode === "gms_only") {
+      const res = await dialog({
+        title: "只勾选 Play 服务不能开启",
+        msg: "当前只勾选了 Google Play 服务，没有勾选 Play 商店，不允许开启 Google 兼容。\n请同时勾选 Play 商店；如果只想勾选 Play 商店，可以只勾选 Play 商店后选择强开。",
+        okText: "知道了",
+        altText: fontBridgeLsp ? "打开 LSPosed" : "",
+      });
+      if (res === "alt" && fontBridgeLsp) await fontBridgeAction("open");
+      return;
+    }
+    if (scopeInfo.mode === "store_only" || scopeInfo.mode === "store_only_forced") {
+      if (scopeInfo.mode === "store_only") {
+        const res = await dialog({
+          title: "未勾选 Google Play 服务",
+          msg: "当前只勾选了 Play 商店，没有勾选 Google Play 服务。\n\n不勾选 Play 服务时，部分 Google 应用的字体兼容可能不完整，环境也可能更容易异常。\n\n是否仍然强开？",
+          okText: "强开",
+          danger: true,
+        });
+        if (res !== true) return;
+      }
+      forceNoGmsEnable = true;
     }
   }
   busy = true;
   showToast("正在执行...", true);
   await nextPaint();
   try {
+    if (action === "enable") googleSetForceNoGms(forceNoGmsEnable);
     const out = await ksuExec(`sh ${MODDIR}/google_font.sh ${action}`);
+    if (action === "restore") googleSetForceNoGms(false);
     showToast(action === "status" ? (GF_TOAST[out.trim()] || "谷歌兼容：读取失败（未知）") : out);
   } catch (e) {
+    if (action === "enable") googleSetForceNoGms(false);
     showToast("执行失败：" + errText(e));
   } finally {
     busy = false;
@@ -19472,6 +19718,56 @@ async function googleAction(action) {
 
 
 let fontBridgeReady = false;
+let fontBridgeNativeReady = false;
+let fontBridgeNativeChecked = false;
+let fontBridgeNativeVersion = "";
+let fontBridgeNativeAbi = "";
+let fontBridgeNativeLatest = "";
+let fbNativeOnlineLatest = "";
+try { fbNativeOnlineLatest = localStorage.getItem("fb_native_latest") || ""; } catch (e) {}
+let fbNativeRuntime = "";
+let fbNativeZygisk = "";
+let fbNativeZygiskOk = false;
+let fbNativeEnvChecked = false;
+let fbNativeEnvReady = false;
+let fontBridgeNativeWebview = true;
+let fbNativeAppsShowSystem = false;
+let fbNativeWebviewPending = false;
+let fbNativeWebviewPackages = [];
+let fbNativeWebviewPackagesKnown = false;
+let fbNativeXwebPackages = [];
+let fontBridgeNativeFontHook = false;
+let fbWebviewWhitelistOff = new Set();
+try { fbWebviewWhitelistOff = new Set(JSON.parse(localStorage.getItem("fb_webview_whitelist_off") || "[]")); } catch (e) {}
+let fbCommunitySelected = new Set();
+try { fbCommunitySelected = new Set(JSON.parse(localStorage.getItem("fb_webview_community_selected") || "[]")); } catch (e) {}
+
+let fbNativeAppliedWebview = null;
+
+function fbNativePendingState() {
+  const wv = fbNativeAppliedWebview !== null && !!fontBridgeNativeWebview !== !!fbNativeAppliedWebview;
+  return {wv};
+}
+
+function fbNativeWebviewStatusText() {
+  if (!fbNativeEnvChecked) return "检测中";
+  if (!fbNativeEnvReady) return "未就绪";
+  if (fbNativeWebviewPending) return fontBridgeNativeWebview ? "重启后启用" : "重启后关闭";
+  if (fontBridgeNativeRebootPending) return "等待重启";
+  return fontBridgeNativeWebview ? "已开启" : "已就绪";
+}
+
+function fbHookEnhanceText() {
+  if (!fbNativeEnvChecked) return "检测中…";
+  if (!fbNativeEnvReady) return "基础模式";
+  if (fontBridgeNativeFontHook) return "增强模式";
+  return "基础模式";
+}
+let fontBridgeNativeRebootPending = false;
+let fontBridgeNativeEmbedded = false;
+let fbWebviewCommunity = [];
+let fbWebviewCommunityLoaded = false;
+let fbNativeCollapsed = {};
 let fontBridgeLsp = false;
 let fontBridgeLspEnabled = false;
 let fontBridgeScopeOK = false;
@@ -19479,9 +19775,47 @@ let lspScopeList = [];
 let googleOn = false;
 let fbCurrent = "";
 let fbLatest = "";
+let fbOnlineLatest = "";
 let fbRebootPending = false;
-const FB_OSS_APK = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/hook/fontbridge-hook-v1.0.zip";
-const FB_GH_APK = "https://github.com/ayss2188/custom-font-switcher/releases/download/hook-v1.0/fontbridge-hook-v1.0.zip";
+const FB_OSS_APK = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/hook/fontbridge-hook-v1.1.zip";
+const FB_NATIVE_URLS = [
+  "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/native/fontbridge-native-v1.0.zip",
+  "https://github.com/ayss2188/custom-font-switcher/releases/download/native-v1.0/fontbridge-native-v1.0.zip",
+];
+const FB_NATIVE_META_ALIYUN = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/native/native.json";
+const FB_NATIVE_LOG_ALIYUN = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/native/CHANGELOG.md";
+const FB_GH_APK = "https://github.com/ayss2188/custom-font-switcher/releases/download/hook-v1.1/fontbridge-hook-v1.1.zip";
+const GOOGLE_STORE_PKG = "com.android.vending";
+const GOOGLE_GMS_PKG = "com.google.android.gms";
+let googleForceNoGms = false;
+try { googleForceNoGms = localStorage.getItem("cfs_google_force_no_gms") === "1"; } catch (e) {}
+
+function googleSetForceNoGms(v) {
+  googleForceNoGms = !!v;
+  try {
+    if (googleForceNoGms) localStorage.setItem("cfs_google_force_no_gms", "1");
+    else localStorage.removeItem("cfs_google_force_no_gms");
+  } catch (e) {}
+}
+
+function googleScopeInfo(requiredList, scopeList) {
+  const req = Array.isArray(requiredList) ? requiredList : [];
+  const cur = Array.isArray(scopeList) ? scopeList : [];
+  const storeReq = req.includes(GOOGLE_STORE_PKG);
+  const gmsReq = req.includes(GOOGLE_GMS_PKG);
+  const storeChecked = cur.includes(GOOGLE_STORE_PKG);
+  const gmsChecked = cur.includes(GOOGLE_GMS_PKG);
+  let mode = "none";
+  if (!storeReq && !gmsReq) mode = "no_requirement";
+  else if (storeChecked && gmsChecked) mode = "both";
+  else if (storeChecked && !gmsReq) mode = "store_only_no_gms_required";
+  else if (storeChecked && gmsReq && !gmsChecked) mode = googleForceNoGms ? "store_only_forced" : "store_only";
+  else if (!storeChecked && gmsChecked) mode = "gms_only";
+  else mode = "none";
+  const allow = mode === "no_requirement" || mode === "both" ||
+    mode === "store_only_no_gms_required" || mode === "store_only_forced";
+  return { mode, allow, storeReq, gmsReq, storeChecked, gmsChecked };
+}
 const FB_META_ALIYUN = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/hook/hook.json";
 const FB_META_GITHUB = "https://raw.githubusercontent.com/ayss2188/custom-font-switcher/main/hook.json";
 const FB_LOG_ALIYUN = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/hook/HOOK-CHANGELOG.md";
@@ -19491,7 +19825,7 @@ let fbRemoteMeta = null;
 function updateGoogleGate() {
   const eb = document.getElementById("enableBtn");
   if (!eb) return;
-  eb.title = "开启前会检查 Hook、LSPosed 和 Google 作用域";
+  eb.title = "开启前会检查 Hook、LSPosed 和 Play 商店 / Play 服务作用域";
   const hb = document.getElementById("googleHardenBtn");
   if (hb) {
     hb.disabled = !googleOn;
@@ -19510,6 +19844,7 @@ async function enforceGoogleSafety() {
     const st = String(await ksuExec(`sh ${MODDIR}/google_font.sh status`) || "").trim();
     if (st === "on") {
       await ksuExec(`sh ${MODDIR}/google_font.sh restore`);
+      googleSetForceNoGms(false);
       showToast("Hook 或 LSPosed 状态不完整，已自动关闭 Google 兼容");
       await refreshGoogle(true);
     }
@@ -19565,14 +19900,1095 @@ async function detectLsp(btn) {
   setValue("googleLspLabel", "检测中…");
   setValue("fontBridgeLsposedLabel", "检测中…");
   await nextPaint();
-  try { await refreshFontBridge(); }
+  try { await refreshFontBridge(true); }
   finally {
     if (btn) { btn.disabled = false; btn.textContent = oldText; }
   }
 }
 
+/* ---------- FontBridge Native 组件 ---------- */
+async function refreshFontBridgeNative() {
+  const label = document.getElementById("fbNativeLabel");
+  const ver = document.getElementById("fbNativeVersionLabel");
+  const abi = document.getElementById("fbNativeAbiLabel");
+  const ib = document.getElementById("fbNativeInstallBtn");
+  const ub = document.getElementById("fbNativeUninstallBtn");
+  const ur = document.getElementById("fbNativeUninstallRow");
+  if (!ver) return;
+  try {
+    let raw = "";
+    let nativeMarker = "";
+    try { raw = String(await ksuExec("cat /data/local/tmp/fontbridge-native-state.txt 2>/dev/null") || ""); } catch (e) {}
+    try {
+      const mv = String(await ksuExec("cat /system/etc/fontbridge_native.version 2>/dev/null") || "").trim();
+      if (mv) nativeMarker = mv;
+      if (mv && !/(^|\n)installed=0(\n|$)/.test(raw)) raw = "installed=1\nversion=" + mv;
+    } catch (e) {}
+    if (!String(raw || "").trim()) {
+      try {
+        const er = String(await ksuExec("cat /data/local/tmp/fontbridge-env-state.txt 2>/dev/null") || "");
+        const em = er.match(/^native_installed=1$/m);
+        if (em) {
+          const ev = er.match(/^native_version=(.*)$/m);
+          raw = "installed=1\nversion=" + ((ev && ev[1].trim()) || "");
+        }
+      } catch (e) {}
+    }
+    if (!String(raw || "").trim()) {
+      try {
+        const nativeProbe =
+          `if [ -d /data/adb/modules/fontbridge_native ]; then ` +
+          `echo installed=1; ` +
+          `if [ -r /data/adb/modules/fontbridge_native/native.prop ]; then grep '^version=' /data/adb/modules/fontbridge_native/native.prop | head -1; elif [ -r /data/adb/modules/fontbridge_native/module.prop ]; then grep '^version=' /data/adb/modules/fontbridge_native/module.prop | head -1; else echo version=unknown; fi; ` +
+          `echo -n 'abi='; ` +
+          `if [ -r /data/adb/modules/fontbridge_native/native.prop ] && grep -q '^arch=multi' /data/adb/modules/fontbridge_native/native.prop; then echo -n 'arm64 armv7 '; else [ -f /data/adb/modules/fontbridge_native/zygisk/arm64-v8a.so ] && echo -n 'arm64 '; [ -f /data/adb/modules/fontbridge_native/zygisk/armeabi-v7a.so ] && echo -n 'armv7 '; fi; echo; ` +
+          `[ -f /data/adb/modules/fontbridge_native/disable ] && echo disabled=1; ` +
+          `[ -d /data/adb/modules_update/fontbridge_native ] && echo pending=1; ` +
+          `[ -f /data/adb/modules/fontbridge_native/remove ] && echo pending=1; ` +
+          `else echo installed=0; fi`;
+        raw = String(await ksuExec(nativeProbe) || "");
+      } catch (e) {}
+    }
+    const kv = {};
+    raw.split(/\r?\n/).forEach(line => {
+      const m = line.match(/^([a-zA-Z0-9_]+)=(.*)$/);
+      if (m) kv[m[1]] = m[2].trim();
+      else if (line.startsWith("version=")) kv.version = line.slice(8).trim();
+    });
+    let installed = kv.installed === "1";
+    fontBridgeNativeEmbedded = kv.embedded === "1";
+    fontBridgeNativeChecked = true;
+    if (kv.pending === "1") fontBridgeNativeRebootPending = true;
+    fontBridgeNativeReady = installed && kv.disabled !== "1";
+    syncWebviewEntryVisibility();
+    fontBridgeNativeVersion = (kv.version === "unknown" ? "" : (kv.version || ""));
+    fontBridgeNativeLatest = kv.latest || fbNativeOnlineLatest || "";
+    fontBridgeNativeAbi = kv.abi || "";
+    setValue("fbNativeVersionLabel", fontBridgeNativeVersion ? "v" + fontBridgeNativeVersion.replace(/^v/, "") : (installed ? "已安装" : "未安装"));
+    setValue("fbNativeWebviewLabel", installed ? (fontBridgeNativeWebview ? "已开启" : "检测中") : "未就绪");
+    if (!fontBridgeNativeLatest) setValue("fbNativeLatestLabel", "未检查");
+    try {
+      const wvRaw = String(await ksuExec("cat /data/local/tmp/fontbridge_native.conf 2>/dev/null") || "");
+      const wkv = {};
+      wvRaw.split(/\r?\n/).forEach(line => {
+        const m = line.match(/^([a-zA-Z0-9_]+)=(.*)$/);
+        if (m) wkv[m[1]] = m[2].trim();
+      });
+      if (wkv.webview === "0" || wkv.webview === "false") fontBridgeNativeWebview = false;
+      else if (wkv.webview === "1" || wkv.webview === "true") fontBridgeNativeWebview = true;
+      if (wkv.webview_packages !== undefined) {
+        fbNativeWebviewPackages = wkv.webview_packages.split(",").map(x => x.trim()).filter(Boolean);
+        fbNativeWebviewPackagesKnown = true;
+      } else {
+        fbNativeWebviewPackagesKnown = false;
+      }
+      fbNativeXwebPackages = (wkv.xweb_packages || "").split(",").map(x => x.trim()).filter(Boolean);
+      for (const p of fbNativeXwebPackages) {
+        if (!fbNativeWebviewPackages.includes(p)) fbNativeWebviewPackages.push(p);
+      }
+      fontBridgeNativeFontHook = (wkv.font_hook === "1" || wkv.font_hook === "true");
+      try {
+        const sysRaw = String(await ksuExec("cat /system/etc/fontbridge_native.conf 2>/dev/null") || "");
+        if (sysRaw.trim()) {
+          const skv = {};
+          sysRaw.split(/\r?\n/).forEach(line => {
+            const m = line.match(/^([a-zA-Z0-9_]+)=(.*)$/);
+            if (m) skv[m[1]] = m[2].trim();
+          });
+          if (skv.webview === "0" || skv.webview === "false") fbNativeAppliedWebview = false;
+          else if (skv.webview === "1" || skv.webview === "true") fbNativeAppliedWebview = true;
+        }
+      } catch (e) {}
+    } catch (e) {}
+    if (fbNativeAppliedWebview === null) {
+      fbNativeAppliedWebview = fontBridgeNativeWebview;
+    }
+    try {
+      const envRaw = String(await ksuExec("cat /data/local/tmp/fontbridge-env-state.txt 2>/dev/null") || "");
+      if (envRaw.trim()) {
+        const ekv = {};
+        envRaw.split(/\r?\n/).forEach(line => {
+          const m = line.match(/^([a-zA-Z0-9_]+)=(.*)$/);
+          if (m) ekv[m[1]] = m[2].trim();
+        });
+        const ksu = ekv.ksu === "1";
+        const magisk = ekv.magisk === "1";
+        const zyg = ekv.zygisk === "1";
+        const zok = ekv.zygisk_ok === "1";
+        if (!installed && ekv.native_installed === "1") {
+          installed = true;
+          fontBridgeNativeVersion = (ekv.native_version || "").replace(/^v/, "");
+          kv.version = fontBridgeNativeVersion;
+          fontBridgeNativeReady = true;
+        }
+        if (!nativeMarker && installed && ekv.native_installed === "0" && kv.installed !== "0" && kv.pending !== "1") {
+          installed = false;
+          fontBridgeNativeVersion = "";
+          fontBridgeNativeReady = false;
+        }
+        fbNativeRuntime = ksu ? "KernelSU" : (magisk ? "Magisk" : "");
+        fbNativeZygisk = zyg ? (zok ? "正常" : "已安装 / 未注入") : "未安装";
+        fbNativeZygiskOk = zyg && zok;
+        fbNativeEnvChecked = true;
+        fbNativeEnvReady = (ksu || magisk) && fbNativeZygiskOk && installed && kv.disabled !== "1";
+      }
+    } catch (e) {}
+    if (fbNativeEnvChecked && !fbNativeEnvReady && fontBridgeNativeWebview) {
+      fontBridgeNativeWebview = false;
+      try { await fontBridgeNativeWriteConfig(); } catch (e) {}
+      showToast("KernelSU/Zygisk Next/Native 不完整，已自动关闭全局接管", false, 6000);
+    }
+    const pendingState = fbNativePendingState();
+    fbNativeWebviewPending = pendingState.wv;
+    setValue("fbNativeRuntimeLabel", fbNativeRuntime || "未检测");
+    setValue("fbNativeZygiskLabel", fbNativeZygisk || "未检测");
+    setValue("fbNativeWebviewLabel", fbNativeWebviewStatusText());
+    setValue("fontBridgeEnhanceLabel", fbHookEnhanceText());
+    setValue("adaptModeLabel", fbHookEnhanceText());
+    const tb = document.getElementById("fbNativeToggleBtn");
+    if (tb) tb.textContent = fontBridgeNativeWebview ? "关闭全局接管" : "开启全局接管";
+    setValue("fbNativeLabel", fontBridgeNativeRebootPending ? "等待重启" : (!installed ? "未安装" : (kv.disabled === "1" ? "已停用" : "已安装 / 运行中")));
+    setValue("fbNativeVersionLabel", fontBridgeNativeVersion ? "v" + fontBridgeNativeVersion.replace(/^v/, "") : (installed ? "已安装" : "未安装"));
+    setValue("fbNativeAbiLabel", fontBridgeNativeAbi.trim() || "—");
+    const latestEl = document.getElementById("fbNativeLatestLabel");
+    if (latestEl) {
+      if (fontBridgeNativeLatest) {
+        let lt = "v" + fontBridgeNativeLatest.replace(/^v/, "");
+        if (installed && fontBridgeNativeVersion) {
+          const cmp = fbCmpVer(fontBridgeNativeVersion, fontBridgeNativeLatest);
+          lt += cmp === 0 ? "（已是最新）" : (cmp < 0 ? "（可更新）" : "（已是最新）");
+        }
+        latestEl.textContent = lt;
+      } else if (!latestEl.textContent || latestEl.textContent === "—") {
+        latestEl.textContent = "未检查";
+      }
+    }
+    if (ib) {
+      ib.textContent = fontBridgeNativeRebootPending ? "重启" : "安装 / 更新";
+      ib.classList.toggle("danger", fontBridgeNativeRebootPending);
+      ib.style.background = fontBridgeNativeRebootPending ? "#b3261e" : "";
+      ib.style.borderColor = fontBridgeNativeRebootPending ? "#b3261e" : "";
+      ib.style.color = fontBridgeNativeRebootPending ? "#fff" : "";
+    }
+    const showUninstall = kv.installed === "0"
+      ? false
+      : (installed || !!nativeMarker || !!fontBridgeNativeVersion);
+    if (ub) ub.style.display = showUninstall ? "" : "none";
+    if (ur) ur.style.display = showUninstall ? "flex" : "none";
+    ["fbNativeRowRuntime", "fbNativeRowZygisk", "fbNativeRowWebview"].forEach(id => {
+      const row = document.getElementById(id);
+      if (row) row.style.display = (installed || !!nativeMarker) ? "" : "none";
+    });
+    {
+      const box = document.getElementById("fbNativeStatusBox");
+      let first = true;
+      if (box) box.querySelectorAll(".status-row").forEach(row => {
+        if (row.style.display === "none") return;
+        row.style.marginTop = first ? "0" : "";
+        row.style.paddingTop = first ? "0" : "";
+        row.style.borderTop = first ? "none" : "";
+        first = false;
+      });
+    }
+    if (label) {
+      label.classList.remove("ok", "off");
+      label.classList.add(fontBridgeNativeReady ? "ok" : "off");
+    }
+    updateGoogleGate();
+    await enforceGoogleSafety();
+    setTimeout(checkKernelUmountOption, 1200);
+    if (!window.__fbNativeAutoChecked) {
+      window.__fbNativeAutoChecked = true;
+      setTimeout(() => {
+        if (typeof fontBridgeNativeCheck === "function") fontBridgeNativeCheck(true).catch(() => {});
+      }, 100);
+    }
+  } catch (e) {
+    fontBridgeNativeChecked = true;
+    fontBridgeNativeReady = false;
+    setValue("fbNativeLabel", "读取失败");
+  }
+}
+
+async function checkKernelUmountOption() {
+  if (window.__kuPromptBusy) return;
+  if (window.__kuPromptShown) return;
+  if (localStorage.getItem("cfs_ignore_kernel_umount") === "1") return;
+  if (!fbNativeRuntime || !/KernelSU/i.test(fbNativeRuntime)) return;
+  if (document.querySelector(".modal-mask.show")) return;
+  window.__kuPromptBusy = true;
+  try {
+    const st = String(await ksuExec(`sh ${MODDIR}/adv.sh kernelumount-state 2>&1`) || "").trim().toLowerCase();
+    if (st !== "on") return;
+    window.__kuPromptShown = true;
+    const wrap = document.createElement("div");
+    wrap.className = "modal-mask show";
+    wrap.style.zIndex = "1600";
+    wrap.innerHTML = `<div class="modal" style="max-width:420px">
+      <h3>KernelSU 默认卸载模块已开启</h3>
+      <div class="g-hint" style="line-height:1.7;color:var(--text)">
+        这会让普通 App 看不到字体模块，常见表现是：<br>
+        · 桌面 / 设置字体正常<br>
+        · 普通 App 仍是系统字体<br>
+        · 只有 KernelSU 管理器或授权 Root 的 App 能看到模块<br><br>
+        建议关闭「默认卸载模块」，然后重启手机。模块会通过 KernelSU 的模块配置接口关闭它。
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin:14px 0;font-size:13px;cursor:pointer">
+        <input type="checkbox" id="kuNoMore" style="width:18px;height:18px">
+        <span>不再提示（以后启动不再询问）</span>
+      </label>
+      <div class="btn-row">
+        <button class="g-btn primary-blue" id="kuFix" style="flex:1">关闭并重启</button>
+        <button class="g-btn" id="kuLater" style="flex:1">稍后</button>
+      </div>
+    </div>`;
+    document.body.append(wrap);
+    const noMore = wrap.querySelector("#kuNoMore");
+    const later = wrap.querySelector("#kuLater");
+    noMore.onchange = () => { later.textContent = noMore.checked ? "确定" : "稍后"; };
+    later.onclick = () => {
+      if (noMore.checked) {
+        try { localStorage.setItem("cfs_ignore_kernel_umount", "1"); } catch (e) {}
+        showToast("已设置为不再提示");
+      }
+      wrap.remove();
+    };
+    wrap.querySelector("#kuFix").onclick = async () => {
+      const btn = wrap.querySelector("#kuFix");
+      btn.disabled = true; btn.textContent = "正在关闭…";
+      try {
+        const out = String(await ksuExec(`sh ${MODDIR}/adv.sh kernelumount 2>&1`) || "");
+        if (!/kernel_umount=0/.test(out)) throw new Error(out.trim() || "写入失败");
+        if (noMore.checked) {
+          try { localStorage.setItem("cfs_ignore_kernel_umount", "1"); } catch (e) {}
+        }
+        showToast("已关闭默认卸载模块，正在重启…", true);
+        wrap.remove();
+        try { await ksuExec("reboot"); } catch (e) {}
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "关闭并重启";
+        showToast("关闭失败：" + errText(e));
+      }
+    };
+  } catch (e) {
+    // Detection failure must never block the main UI.
+  } finally {
+    window.__kuPromptBusy = false;
+  }
+}
+
+async function fontBridgeNativeCheck(silent) {
+  const el = document.getElementById("fbNativeLatestLabel");
+  if (!silent) showToast("正在检查 Native 更新…", true);
+  let j = null;
+  const text = await fetchTextTimeout(FB_NATIVE_META_ALIYUN, 3000);
+  if (text) {
+    try { j = JSON.parse(text); } catch (e) {}
+  }
+  if (j && j.version) {
+    fontBridgeNativeLatest = String(j.version);
+    fbNativeOnlineLatest = fontBridgeNativeLatest;
+    try { localStorage.setItem("fb_native_latest", fbNativeOnlineLatest); } catch (e) {}
+    if (j.aliyunUrl) FB_NATIVE_URLS[0] = String(j.aliyunUrl);
+    if (j.githubUrl) FB_NATIVE_URLS[1] = String(j.githubUrl);
+    if (el) {
+      let t = "v" + fontBridgeNativeLatest.replace(/^v/, "");
+      if (fontBridgeNativeVersion) {
+        const cmp = fbCmpVer(fontBridgeNativeVersion, fontBridgeNativeLatest);
+        t += cmp === 0 ? "（已是最新）" : (cmp < 0 ? "（可更新）" : "（已是最新）");
+      }
+      el.textContent = t;
+    }
+    if (!silent) showToast("最新 Native 版本：v" + fontBridgeNativeLatest);
+    return;
+  }
+  if (!silent) showToast("检查失败，请检查网络");
+}
+
+async function fontBridgeNativeChangelog() {
+  window.__logKind = "native";
+  const title = document.getElementById("logTitle");
+  const box = document.getElementById("logText");
+  const ld = document.getElementById("logLoading");
+  const local = `# FontBridge Native 更新日志
+
+## v1.0
+
+- 2026-12-28 线上修复重发：修复开启全局 WebUI 替换后 webview_zygote 崩溃，导致浏览器和 KSU WebUI 白屏/打不开的问题
+- 不再在 child zygote、webview_zygote 等预 fork 进程中启动 Hook 线程
+- Zygisk arm64 / armv7 原生组件
+- 系统字体文件重定向
+- 强制开启 WebView，尽力开启 XWeb debugging
+- 配合 CDP 处理网页字体
+- 本地 ZIP / 阿里云 / GitHub 安装`;
+  if (title) title.textContent = "FontBridge Native 更新日志";
+  if (box) {
+    box.dataset.local = local;
+    box.textContent = local;
+    box.style.display = "block";
+    box.scrollTop = 0;
+  }
+  if (ld) ld.style.display = "none";
+  document.getElementById("logMask").classList.add("show");
+  const online = await fetchTextTimeout(FB_NATIVE_LOG_ALIYUN, 3000);
+  if (online && box) {
+    box.textContent = online.trim();
+    box.dataset.local = local;
+    box.scrollTop = 0;
+  }
+}
+
+async function fbNativeRefreshApps() {
+  const old = document.getElementById("fbNativeAppsSheet");
+  if (old) {
+    old.innerHTML = `<div class="sheet-head"><div class="sheet-title">WebUI 替换</div></div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--text-dim)">
+        <div class="spin"></div><div>正在刷新应用列表…</div>
+      </div>`;
+  }
+  try {
+    // Re-render from the cached app list. The heavy app-list reload is only
+    // needed when opening the sheet, not after an upload/downvote/save.
+    await fontBridgeNativeManageApps(false);
+  } finally {
+    if (old) old.remove();
+  }
+}
+
+function fontBridgeNativeManageAppsOpen() {
+  if (document.getElementById("fbNativeAppsSheet")) return;
+  const shell = document.createElement("div");
+  shell.className = "sheet";
+  shell.id = "fbNativeAppsSheet";
+  shell.style.zIndex = "40";
+  shell.innerHTML = `
+    <div class="sheet-head">
+      <div class="sheet-title" style="order:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">WebUI 替换</div>
+      <button class="sheet-x" id="fbAppsClose" aria-label="关闭" style="order:2;flex:0 0 auto">✕</button>
+    </div>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--text-dim)">
+      <div class="spin"></div>
+      <div>正在读取应用列表…</div>
+    </div>`;
+  document.body.appendChild(shell);
+  requestAnimationFrame(() => {
+    shell.classList.add("show");
+    setTimeout(() => { fontBridgeNativeManageApps().catch(showLoadError); }, 0);
+  });
+  const closeShell = () => { shell.classList.remove("show"); setTimeout(() => shell.remove(), 320); };
+  shell.querySelector("#fbAppsClose").onclick = closeShell;
+  const showLoadError = (err) => {
+    const s = document.getElementById("fbNativeAppsSheet");
+    if (!s) return;
+    s.innerHTML = `
+      <div class="sheet-head">
+        <div class="sheet-title" style="order:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">WebUI 替换</div>
+        <button class="sheet-x" id="fbAppsClose" aria-label="关闭" style="order:2;flex:0 0 auto">✕</button>
+      </div>
+      <div style="padding:24px 18px;color:var(--text-dim)">读取应用列表失败：${adaptEsc(errText(err))}</div>`;
+    s.querySelector("#fbAppsClose").onclick = closeShell;
+    showToast("读取应用列表失败：" + errText(err));
+  };
+}
+
+function fbNativeToggleSection(key) {
+  fbNativeCollapsed[key] = !fbNativeCollapsed[key];
+  const sheet = document.getElementById("fbNativeAppsSheet");
+  if (!sheet) return;
+  const group = sheet.querySelector(`.fb-app-group[data-group="${key}"]`);
+  if (!group) return;
+  const body = group.querySelector(".fb-app-group-body");
+  const head = group.querySelector(".fb-app-group-head");
+  const arrow = head ? head.lastElementChild : null;
+  const open = !fbNativeCollapsed[key];
+  if (body) body.style.display = open ? "block" : "none";
+  if (arrow) arrow.textContent = open ? "⌄" : "›";
+}
+
+async function fontBridgeNativeManageApps(forceReload) {
+  if (!fbWebviewCommunityLoaded) {
+    let autoDone = false;
+    try { autoDone = localStorage.getItem("fb_webview_auto_synced") === "1"; } catch (e) {}
+    if (!autoDone) {
+      try { await fbWebviewCommunitySync(true); } catch (e) {}
+      try { localStorage.setItem("fb_webview_auto_synced", "1"); } catch (e) {}
+    } else {
+      try {
+        const cached = JSON.parse(localStorage.getItem("fb_webview_community") || "[]");
+        if (Array.isArray(cached)) { fbWebviewCommunity = cached; fbWebviewCommunityLoaded = true; }
+      } catch (e) {}
+    }
+  }
+  try {
+    if (forceReload) adaptData = [];
+    if (!adaptData.length) {
+      const out = String(await ksuExec(`sh ${MODDIR}/adapt.sh list all`) || "");
+      adaptData = out.split("\n").map(x => x.trim()).filter(x => x.startsWith("{")).map(x => {
+        try { return JSON.parse(x); } catch (e) { return null; }
+      }).filter(Boolean);
+      await loadAdaptNames();
+      try { await loadAdaptIcons(false); } catch (e) {}
+    }
+  } catch (e) {
+    showToast("读取应用列表失败：" + errText(e));
+    throw e;
+  }
+  try { await loadAdaptIcons(false); } catch (e) {}
+  try { await loadVisibleIcons(); } catch (e) {}
+  const apps = adaptData.slice().sort((a, b) =>
+    String(a.name || a.pkg).localeCompare(String(b.name || b.pkg))
+  );
+  const officialWlMap = new Map();
+  const communityWlMap = new Map();
+  for (const x of fbWebviewCommunity) {
+    if (!x || !x.pkg || x.kind !== "whitelist") continue;
+    if (x.trust === "community") communityWlMap.set(x.pkg, x);
+    else officialWlMap.set(x.pkg, x);
+  }
+  const cloudWlMap = new Map([...officialWlMap, ...communityWlMap]);
+  // 本地勾选项 = 当前生效列表里不属于官方/社区服务的部分。
+  const localSelected = new Set((fbNativeWebviewPackages || []).filter(p => !cloudWlMap.has(p)));
+  const wlSet = new Set(localSelected);
+  // 官方列表自动参与替换；用户手动取消的官方项仍留在官方列表但不再生效。
+  for (const [pkg] of officialWlMap) {
+    if (!fbWebviewWhitelistOff.has(pkg)) wlSet.add(pkg);
+  }
+  // 社区列表默认不参与，必须用户手动勾选。
+  for (const pkg of fbCommunitySelected) {
+    if (communityWlMap.has(pkg)) wlSet.add(pkg);
+  }
+  fbNativeWebviewPackages = Array.from(wlSet);
+  // 首次从云端拿到白名单时自动落盘。
+  if (!fbNativeWebviewPackagesKnown && cloudWlMap.size) {
+    try {
+      await fontBridgeNativeWriteConfig();
+      fbNativeWebviewPackagesKnown = true;
+    } catch (e) {}
+  }
+  const sectionHtml = (title, rowsHtml, key, hint, count) => {
+    const open = !fbNativeCollapsed[key];
+    return `<div class="fb-app-group" data-group="${key}">
+      <div class="fb-app-group-head" style="display:flex;justify-content:space-between;align-items:center;padding:12px 2px 8px;cursor:pointer" onclick="fbNativeToggleSection('${key}')">
+        <span style="font-size:15px;font-weight:600">${title}${count == null ? "" : ` <span style="font-weight:400;color:var(--text-dim);font-size:13px">${count}</span>`}</span>
+        <span style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:10px;background:var(--card);font-size:20px;color:var(--text-dim)">${open ? "⌄" : "›"}</span>
+      </div>
+      <div class="fb-app-group-body" style="display:${open ? "block" : "none"}">
+        ${hint ? `<div class="g-hint" style="margin:0 0 8px">${hint}</div>` : ""}
+        ${rowsHtml}
+      </div>
+    </div>`;
+  };
+  const officialWlApps = apps.filter(x => officialWlMap.has(x.pkg))
+    .map(x => Object.assign({}, x, { warning: (officialWlMap.get(x.pkg) || {}).warning || "" }));
+  const communityWlApps = apps.filter(x => communityWlMap.has(x.pkg))
+    .map(x => Object.assign({}, x, { warning: (communityWlMap.get(x.pkg) || {}).warning || "" }));
+  const localApps = apps.filter(x => !cloudWlMap.has(x.pkg) && wlSet.has(x.pkg));
+  const defaultApps = apps.filter(x => !cloudWlMap.has(x.pkg) && !wlSet.has(x.pkg));
+  const defaultRowHtml = (x) => {
+    const local = adaptData.find(y => y.pkg === x.pkg) || x;
+    const iconFallback = adaptIconUrl(x);
+    const iconSrc = adaptIconSrc(x) || iconFallback;
+    const icon = iconSrc
+      ? `<img loading="eager" alt="" src="${iconSrc}" style="width:38px;height:38px;border-radius:10px;object-fit:cover;flex:0 0 auto" onerror="if(this.dataset.fb){this.style.display='none'}else{this.dataset.fb='1';this.src='${iconFallback}'}">`
+      : `<div style="width:38px;height:38px;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;flex:0 0 auto">${adaptEsc(String(x.name || x.pkg).slice(0, 1))}</div>`;
+    return `<div class="fb-app-row adapt-card" data-pkg="${adaptEsc(x.pkg)}" data-name="${adaptEsc(String(x.name || x.pkg))}" data-system="${local.system ? "1" : "0"}" data-orig="0" style="display:${(fbNativeAppsShowSystem || !local.system) ? "block" : "none"};background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;margin:8px 0">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <div class="adapt-name" style="font-size:15px;font-weight:600">${adaptEsc(x.name || local.name || x.pkg)}${local.system ? ' <span style="font-size:11px;color:#e0a030;font-weight:400">系统</span>' : ""}</div>
+          <div class="g-hint adapt-pkg" style="margin-top:2px">${adaptEsc(x.pkg)}</div>
+        </div>
+        ${icon}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+          <input type="checkbox" data-pkg="${adaptEsc(x.pkg)}" style="width:18px;height:18px"> 替换
+        </label>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <span class="fb-card-dirty" style="display:none;color:var(--pending-blue);font-size:11px;align-self:center">待保存</span>
+        </div>
+      </div>
+    </div>`;
+  };
+  const wlRowHtml = (x, source) => {
+    const isOfficial = source === "official";
+    const isCommunity = source === "community";
+    const iconFallback = adaptIconUrl(x);
+    const iconSrc = adaptIconSrc(x) || iconFallback;
+    const warning = String(x.warning || "").trim();
+    const icon = iconSrc
+      ? `<img loading="eager" alt="" src="${iconSrc}" style="width:34px;height:34px;border-radius:9px;object-fit:cover;flex:0 0 auto" onerror="if(this.dataset.fb){this.style.display='none'}else{this.dataset.fb='1';this.src='${iconFallback}'}">`
+      : `<div style="width:34px;height:34px;border-radius:9px;background:var(--card);display:flex;align-items:center;justify-content:center;flex:0 0 auto">${adaptEsc(String(x.name || x.pkg).slice(0, 1))}</div>`;
+    return `<label class="fb-wl-row" data-webview-pkg="${adaptEsc(x.pkg)}" data-name="${adaptEsc(String(x.name || x.pkg))}" data-source="${source}" data-orig="${wlSet.has(x.pkg) ? "1" : "0"}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 0;background:var(--card);border:1px solid var(--border);border-radius:12px;cursor:pointer">
+      ${icon}
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${adaptEsc(x.name || x.pkg)}</div>
+        <div class="g-hint" style="margin-top:2px">${adaptEsc(x.pkg)}</div>
+        ${warning ? `<div class="g-hint" style="margin-top:4px;color:#d0a040">⚠ ${adaptEsc(warning)}</div>` : ""}
+      </div>
+      <span class="fb-wl-dirty" style="display:none;color:var(--pending-blue);font-size:11px;flex:0 0 auto">待保存</span>
+      ${isOfficial
+        ? `<button class="g-btn" style="width:40px;min-width:40px;height:28px;min-height:28px;padding:0;font-size:11px;line-height:1;flex:0 0 auto" onclick="event.preventDefault();event.stopPropagation();fbWebviewOfficialCorrect('${adaptEsc(x.pkg)}',this)">建议</button>`
+        : isCommunity
+          ? `<button class="g-btn" style="width:40px;min-width:40px;height:28px;min-height:28px;padding:0;font-size:11px;line-height:1;flex:0 0 auto" onclick="event.preventDefault();event.stopPropagation();fbWebviewCommunityCorrect('${adaptEsc(x.pkg)}',this)">下架</button>`
+          : `<button class="g-btn" style="width:40px;min-width:40px;height:28px;min-height:28px;padding:0;font-size:11px;line-height:1;flex:0 0 auto" onclick="event.preventDefault();event.stopPropagation();fbWebviewCommunityUpload('${adaptEsc(x.pkg)}','whitelist',this)">上传</button>`}
+      <input type="checkbox" data-webview-pkg="${adaptEsc(x.pkg)}" ${wlSet.has(x.pkg) ? "checked" : ""} style="width:18px;height:18px;flex:0 0 auto">
+    </label>`;
+  };
+  const officialHtml = officialWlApps.length
+    ? officialWlApps.map(x => wlRowHtml(x, "official")).join("")
+    : '<div class="g-hint">官方列表为空。</div>';
+  const communityHtml = communityWlApps.length
+    ? communityWlApps.map(x => wlRowHtml(x, "community")).join("")
+    : '<div class="g-hint">社区列表为空，点“同步社区列表”获取。</div>';
+  const localHtml = localApps.length
+    ? localApps.map(x => wlRowHtml(x, false)).join("")
+    : '<div class="g-hint">暂无本地替换项。</div>';
+  const officialSection = sectionHtml("官方替换列表", officialHtml, "official", "由官方维护，不能下架，只能提交适配建议。", officialWlApps.length);
+  const communitySection = sectionHtml("社区替换列表", communityHtml, "community", "来自社区上传；下架并同步后会自动回到本地替换列表。", communityWlApps.length);
+  const localSection = sectionHtml("本地替换列表", localHtml, "local", "手动选择、尚未进入社区列表的 App；上传并同步成功后自动进入社区列表。", localApps.length);
+  const defaultSection = sectionHtml("默认不替换", defaultApps.map(defaultRowHtml).join(""), "default", "默认不替换列表：勾选“替换”并保存后进入本地替换列表；本地取消勾选并保存后回到这里。", defaultApps.length);
+
+  const oldLoadingSheet = document.getElementById("fbNativeAppsSheet");
+  if (oldLoadingSheet) oldLoadingSheet.remove();
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  sheet.id = "fbNativeAppsSheet";
+  sheet.style.zIndex = "40";
+  sheet.innerHTML = `
+    <div class="sheet-head">
+      <div class="sheet-title" style="order:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">WebUI 替换</div>
+      <button class="sheet-back" id="fbAppsBack" aria-label="返回" style="order:1;flex:0 0 auto">‹</button>
+      <button class="sheet-x" id="fbAppsClose" aria-label="关闭" style="order:2;flex:0 0 auto">✕</button>
+    </div>
+    <div id="fbAppsScroll" style="flex:1;overflow-y:auto;overflow-x:hidden">
+    <div style="padding:0 16px 10px">
+      <div style="display:flex;gap:8px;margin:0 0 10px">
+        <button class="g-btn" style="flex:1;padding:13px;width:auto" onclick="fbNativeRefreshApps()">刷新</button>
+        <button class="g-btn primary-blue" style="flex:1;padding:13px;width:auto" onclick="fbWebviewCommunitySyncUI()">同步社区列表</button>
+      </div>
+      <div style="margin:0 0 12px">
+        <input id="fbAppsSearch" class="txt" placeholder="搜索应用名或包名" style="width:100%;margin:0" autocomplete="off">
+      </div>
+      <div style="margin:0 0 8px">
+        <label class="g-hint" style="margin:0;display:flex;align-items:center;gap:6px">
+          <input type="checkbox" id="fbAppsShowSystem" ${fbNativeAppsShowSystem ? "checked" : ""} style="width:18px;height:18px"> 显示系统应用
+        </label>
+      </div>
+      <div class="switch-row" style="align-items:center;margin:0 0 8px">
+        <div style="min-width:0;flex:1">
+          <div class="t">全局替换</div>
+          <div class="d">WebView / XWeb 网页接管；Hook 字体设置独立</div>
+        </div>
+        <button class="g-btn" id="fbAppsToggle" style="min-width:auto;padding:8px 16px;flex:0 0 auto">${fontBridgeNativeWebview ? "已开启" : "已关闭"}</button>
+      </div>
+      <div class="g-hint" style="margin:0 0 8px;color:#d0a040;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;line-height:1.65">
+        ⚠ 官方列表同步后自动参与替换，社区列表需要手动勾选；默认不替换列表勾选“替换”并保存后进入本地替换列表。<br>
+        WebView 调试只对下方白名单生效：推荐浏览器、系统 WebView、HTML 查看器或 FB WebView Test；不要勾选支付宝、QQ、银行、支付、游戏等应用，否则可能出现 Debug 弹窗、白屏或风控。
+      </div>
+      <div class="g-hint" style="margin:0 0 8px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px">
+        切换开关或保存勾选列表后，都需要重启手机才完全生效。当前页面会先移除 CDP 注入，系统字体文件重定向重启后恢复。
+      </div>
+      <div id="fbAppsPendingBanner" class="g-hint" style="display:none;margin:0 0 8px;background:var(--card-pending,var(--card));border:1px solid var(--pending-blue);border-radius:12px;padding:10px 12px;color:var(--pending-blue)"></div>
+      ${officialSection}
+      ${communitySection}
+      ${localSection}
+    </div>
+    <div id="fbAppsList" style="padding:0 16px 16px">
+      ${defaultSection}
+    </div>
+    </div>
+    <div class="sheet-foot" style="padding:10px 16px 16px;flex:0 0 auto">
+      <button class="g-btn" id="fbAppsSave">保存</button>
+    </div>`;
+  document.body.appendChild(sheet);
+  requestAnimationFrame(() => sheet.classList.add("show"));
+  const list = sheet.querySelector("#fbAppsList");
+  const updatePendingBanner = () => {
+    const el = sheet.querySelector("#fbAppsPendingBanner");
+    if (!el) return;
+    const p = fbNativePendingState();
+    const lines = [];
+    if (p.wv) lines.push("全局接管修改：重启后" + (fontBridgeNativeWebview ? "启用" : "关闭"));
+    el.innerHTML = lines.join("<br>");
+    el.style.display = lines.length ? "block" : "none";
+  };
+  updatePendingBanner();
+  const close = () => {
+    sheet.classList.remove("show");
+    setTimeout(() => sheet.remove(), 320);
+  };
+  const applyAppFilter = () => {
+    const q = String(sheet.querySelector("#fbAppsSearch").value || "").toLowerCase();
+    const showSystem = !!sheet.querySelector("#fbAppsShowSystem").checked;
+    list.querySelectorAll(".fb-app-row, .fb-wl-row").forEach(row => {
+      const hay = ((row.getAttribute("data-pkg") || row.getAttribute("data-webview-pkg") || "") +
+        " " + (row.getAttribute("data-name") || "")).toLowerCase();
+      const visible = (showSystem || row.getAttribute("data-system") !== "1") && hay.includes(q);
+      row.style.display = visible ? (row.classList.contains("fb-wl-row") ? "flex" : "block") : "none";
+    });
+    list.querySelectorAll(".fb-app-group").forEach(group => {
+      const any = [...group.querySelectorAll(".fb-app-row, .fb-wl-row")].some(row => row.style.display !== "none");
+      group.style.display = (!q || any) ? "" : "none";
+    });
+  };
+  applyAppFilter();
+  sheet.querySelector("#fbAppsBack").onclick = close;
+  sheet.querySelector("#fbAppsClose").onclick = close;
+  sheet.querySelector("#fbAppsSearch").oninput = applyAppFilter;
+  sheet.querySelector("#fbAppsShowSystem").onchange = (e) => {
+    fbNativeAppsShowSystem = !!e.target.checked;
+    applyAppFilter();
+  };
+  const toggleBtn = sheet.querySelector("#fbAppsToggle");
+  if (!fbNativeEnvReady) {
+    toggleBtn.disabled = true;
+    toggleBtn.title = "需要 KernelSU/Magisk + Zygisk Next + FontBridge Native";
+  }
+  const doToggle = async (e) => {
+    e.preventDefault();
+    if (!fbNativeEnvReady) {
+      showToast("需要 KernelSU/Magisk + Zygisk Next + FontBridge Native，当前未就绪", false, 6000);
+      return;
+    }
+    const next = !fontBridgeNativeWebview;
+    const ok = await dialog({
+      title: next ? "确认开启全局替换" : "确认关闭全局替换",
+      msg: (next ? "将开启 WebView/CDP 全局接管。" : "将关闭 WebView/CDP 全局接管。") +
+        "\n需要重启手机后完全生效；当前已打开的 WebView 页面会先移除注入。\n确定" + (next ? "开启" : "关闭") + "？",
+      okText: next ? "开启" : "关闭",
+      danger: !next,
+    });
+    if (!ok) return;
+    fontBridgeNativeWebview = next;
+    toggleBtn.textContent = next ? "已开启" : "已关闭";
+    try {
+      await fontBridgeNativeWriteConfig();
+      showToast(next ? "已开启，重启手机后完全生效" : "已关闭，重启手机后完全生效", false, 6000);
+      await refreshFontBridgeNative();
+      updatePendingBanner();
+    } catch (err) {
+      showToast("保存失败：" + errText(err));
+    }
+  };
+  toggleBtn.onclick = doToggle;
+  const updateCardDirty = (row) => {
+    const cb = row.querySelector('input[type="checkbox"]');
+    if (!cb) return;
+    const dirty = (cb.checked ? "1" : "0") !== (row.getAttribute("data-orig") || "0");
+    const hint = row.querySelector(".fb-card-dirty");
+    if (hint) hint.style.display = dirty ? "" : "none";
+  };
+  const commitSave = async () => {
+    const nextOff = new Set(fbWebviewWhitelistOff);
+    const nextCommunity = new Set(fbCommunitySelected);
+    const localNext = new Set((fbNativeWebviewPackages || []).filter(p => !cloudWlMap.has(p)));
+    sheet.querySelectorAll(".fb-wl-row").forEach(row => {
+      const pkg = row.getAttribute("data-webview-pkg");
+      if (!pkg) return;
+      const source = row.getAttribute("data-source") || "";
+      const checked = row.querySelector('input[type="checkbox"]').checked;
+      if (source === "official") {
+        if (checked) nextOff.delete(pkg);
+        else nextOff.add(pkg);
+      } else if (source === "community") {
+        if (checked) nextCommunity.add(pkg);
+        else nextCommunity.delete(pkg);
+      } else if (checked) {
+        localNext.add(pkg);
+      } else {
+        localNext.delete(pkg);
+      }
+    });
+    // 默认列表勾选“替换” = 加入本地替换；取消本地勾选由上面的 wl 行处理。
+    list.querySelectorAll(".fb-app-row").forEach(row => {
+      const pkg = row.getAttribute("data-pkg");
+      if (!pkg) return;
+      if (row.querySelector('input[type="checkbox"]').checked) localNext.add(pkg);
+    });
+    const effective = new Set(localNext);
+    for (const [pkg] of officialWlMap) if (!nextOff.has(pkg)) effective.add(pkg);
+    for (const pkg of nextCommunity) if (communityWlMap.has(pkg)) effective.add(pkg);
+    fbNativeWebviewPackages = Array.from(effective);
+    // One Native takeover list: the same checked apps cover system WebView,
+    // XWeb and WebView CDP.
+    fbNativeXwebPackages = fbNativeWebviewPackages.slice();
+    fbWebviewWhitelistOff = nextOff;
+    fbCommunitySelected = nextCommunity;
+    try { localStorage.setItem("fb_webview_whitelist_off", JSON.stringify(Array.from(fbWebviewWhitelistOff))); } catch (e) {}
+    try { localStorage.setItem("fb_webview_community_selected", JSON.stringify(Array.from(fbCommunitySelected))); } catch (e) {}
+    try {
+      await fontBridgeNativeWriteConfig();
+      fbNativeWebviewPackagesKnown = true;
+      list.querySelectorAll(".fb-app-row").forEach(row => {
+        const cb = row.querySelector('input[type="checkbox"]');
+        if (cb) row.setAttribute("data-orig", cb.checked ? "1" : "0");
+        const hint = row.querySelector(".fb-card-dirty");
+        if (hint) hint.style.display = "none";
+      });
+      sheet.querySelectorAll(".fb-wl-row").forEach(row => {
+        const cb = row.querySelector('input[type="checkbox"]');
+        if (cb) row.setAttribute("data-orig", cb.checked ? "1" : "0");
+        const hint = row.querySelector(".fb-wl-dirty");
+        if (hint) hint.style.display = "none";
+      });
+      showToast("已保存，重启手机后完全生效", false, 6000);
+      await refreshFontBridgeNative();
+      updatePendingBanner();
+      // Rebuild the sheet so an unchecked local replacement leaves the local
+      // section and appears in the default not-replaced section. Community
+      // entries stay in the community section regardless of their checkbox.
+      await fbNativeRefreshApps();
+    } catch (err) {
+      showToast("保存失败：" + errText(err));
+    }
+  };
+  sheet.querySelector("#fbAppsSave").onclick = commitSave;
+  list.addEventListener("change", (e) => {
+    if (e.target && e.target.matches('input[type="checkbox"]')) {
+      const row = e.target.closest(".fb-app-row");
+      if (row) updateCardDirty(row);
+    }
+  });
+  list.querySelectorAll(".fb-app-row").forEach(updateCardDirty);
+  const wlRows = sheet.querySelectorAll(".fb-wl-row");
+  const wlDirty = () => {
+    wlRows.forEach(row => {
+      const cb = row.querySelector('input[type="checkbox"]');
+      const hint = row.querySelector(".fb-wl-dirty");
+      if (hint) hint.style.display = (cb && (cb.checked ? "1" : "0") !== (row.getAttribute("data-orig") || "0")) ? "" : "none";
+    });
+  };
+  sheet.querySelectorAll(".fb-wl-row input").forEach(cb => cb.addEventListener("change", wlDirty));
+}
+
+async function fbWebviewCommunitySync(silent) {
+  let source = "";
+  try {
+    const out = String(await ksuExec(`sh ${MODDIR}/adapt.sh webview-sync 2>&1`) || "");
+    const sm = out.match(/OK:(aliyun|r2)/);
+    if (sm) source = sm[1];
+    const raw = String(await ksuExec(`sh ${MODDIR}/adapt.sh webview-manifest 2>/dev/null`) || "").trim();
+    let j = null;
+    try { j = raw ? JSON.parse(raw) : null; } catch (e) {}
+    if (j && Array.isArray(j.entries)) {
+      fbWebviewCommunity = j.entries.filter(x => x && x.pkg);
+      fbWebviewCommunityLoaded = true;
+      try { localStorage.setItem("fb_webview_community", JSON.stringify(fbWebviewCommunity)); } catch (e) {}
+      if (!silent) showToast("社区列表已同步（" + (source === "r2" ? "Cloudflare R2" : "阿里云") + "）：" + fbWebviewCommunity.length + " 条");
+      return true;
+    }
+  } catch (e) {}
+  if (!fbWebviewCommunityLoaded) {
+    try {
+      const cached = JSON.parse(localStorage.getItem("fb_webview_community") || "[]");
+      if (Array.isArray(cached)) { fbWebviewCommunity = cached; fbWebviewCommunityLoaded = true; }
+    } catch (e) {}
+  }
+  if (!silent) showToast("同步失败，已使用本地缓存");
+  return false;
+}
+
+async function fbWebviewCommunityUpload(pkg, kind, btn) {
+  const pkgName = String(pkg || "").trim();
+  if (!pkgName) return;
+  const go = await adaptConfirm(
+    "上传到社区列表",
+    "将把本地替换条目上传到 WebUI 社区替换列表。\n" +
+      "上传会提交到 Cloudflare Workers，3 秒内无响应会失败；网络不通时可能需要开启 VPN。继续？",
+    "上传"
+  );
+  if (!go) return;
+  if (btn) { btn.disabled = true; btn.dataset.fbLabel = btn.textContent; btn.textContent = "上传中…"; }
+  const row = adaptData.find(x => x.pkg === pkgName);
+  const name = String(row && row.name ? row.name : (fbWebviewCommunity.find(x => x.pkg === pkgName) || {}).name || pkgName)
+    .replace(/'/g, "").replace(/"/g, "");
+  showToast("正在上传 " + name + "…", true);
+  try {
+    await nextPaint();
+    const out = String(await ksuExec(
+      `sh ${MODDIR}/adapt.sh webview-submit '${pkgName.replace(/'/g, "")}' 'whitelist' '${name}' 2>&1`
+    ) || "");
+    if (!/\"ok\"\s*:\s*true/.test(out)) throw new Error(out.trim().slice(0, 200) || "上传失败");
+    fbCommunitySelected.add(pkgName);
+    try { localStorage.setItem("fb_webview_community_selected", JSON.stringify(Array.from(fbCommunitySelected))); } catch (e) {}
+    showToast("已上传到社区列表");
+    await fbWebviewCommunitySync(true);
+    await fbNativeRefreshApps();
+  } catch (e) {
+    showToast("上传失败（3 秒超时/网络问题，可能需要 VPN）：" + errText(e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.fbLabel || "上传"; }
+  }
+}
+
+async function fbWebviewCommunitySyncUI() {
+  showToast("正在同步社区列表…", true);
+  await nextPaint();
+  const ok = await fbWebviewCommunitySync(true);
+  showToast(ok ? "社区列表已同步" : "同步失败，请检查网络或稍后重试", false, 4000);
+  await fbNativeRefreshApps();
+}
+
+async function fbWebviewCommunityCorrect(pkg, btn) {
+  const ok = await adaptConfirm(
+    "申请下架",
+    "确定把这个 App 从社区列表下架吗？\n下架后所有用户同步时都会移除该推荐。\n需要访问 Cloudflare Workers，3 秒内无响应会失败；网络不通时可能需要开启 VPN。",
+    "申请下架"
+  );
+  if (!ok) return;
+  if (btn) { btn.disabled = true; btn.dataset.fbLabel = btn.textContent; btn.textContent = "下架中…"; }
+  try {
+    await nextPaint();
+    const out = String(await ksuExec(
+      `sh ${MODDIR}/adapt.sh webview-downvote '${String(pkg).replace(/'/g, "")}' 2>&1`
+    ) || "");
+    if (!/\"ok\"\s*:\s*true/.test(out)) throw new Error(out.trim().slice(0, 200) || "下架失败");
+    showToast("已下架，正在同步列表");
+    await fbWebviewCommunitySync(true);
+    await fbNativeRefreshApps();
+  } catch (e) {
+    showToast("下架失败（3 秒超时/网络问题，可能需要 VPN）：" + errText(e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.fbLabel || "下架"; }
+  }
+}
+
+async function fbWebviewOfficialCorrect(pkg, btn) {
+  const row = adaptData.find(x => x.pkg === pkg);
+  const name = String(row && row.name ? row.name : (fbWebviewCommunity.find(x => x.pkg === pkg) || {}).name || pkg)
+    .replace(/'/g, "").replace(/"/g, "");
+  const text = await dialog({
+    title: "建议官方 WebView 适配",
+    msg: "官方列表不能被用户下架，只能提交适配建议。\n" +
+      "提交需要访问 Cloudflare Workers，3 秒无响应会失败，网络不通时可能需要开启 VPN。\n" +
+      "请描述问题（不会直接下架）：",
+    text: "",
+    textHint: "例如：这个 App 页面字体没有变化",
+    maxLen: 800,
+    okText: "提交建议",
+  });
+  if (text === null) return;
+  const msg = String(text || "").trim().replace(/\r?\n/g, " ").slice(0, 800);
+    if (!msg) { showToast("建议内容不能为空"); return; }
+  if (btn) { btn.disabled = true; btn.dataset.fbLabel = btn.textContent; btn.textContent = "提交中…"; }
+    showToast("正在提交官方建议…", true);
+  try {
+    await nextPaint();
+    const out = String(await ksuExec(
+      `sh ${MODDIR}/adapt.sh webview-feedback '${pkg.replace(/'/g, "")}' '${name}' '${msg.replace(/'/g, "")}' 2>&1`
+    ) || "");
+    if (!/\"ok\"\s*:\s*true/.test(out)) throw new Error(out.trim().slice(0, 200) || "提交失败");
+    showToast("建议已提交，管理员会看到");
+  } catch (e) {
+    showToast("提交失败（3 秒超时/网络问题，可能需要 VPN）：" + errText(e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.fbLabel || "建议"; }
+  }
+}
+
+async function fontBridgeNativeWriteConfig() {
+  const body =
+    "enabled=1\n" +
+    "all=1\n" +
+    "webview_debug=" + (fontBridgeNativeWebview ? "1" : "0") + "\n" +
+    "webview=" + (fontBridgeNativeWebview ? "1" : "0") + "\n" +
+    "webview_packages=" + (fbNativeWebviewPackages || []).join(",") + "\n" +
+    "xweb_debug=" + (fontBridgeNativeWebview ? "1" : "0") + "\n" +
+    "xweb_packages=" + (fbNativeXwebPackages || []).join(",") + "\n" +
+    "font_hook=" + (fontBridgeNativeFontHook ? "1" : "0") + "\n" +
+    "skip_emoji=1\n" +
+    "skip_icon=1\n" +
+    "font=/system/fonts/NotoSerif-Regular.ttf\n";
+  const cmd =
+    `printf %s ${shq(body)} > /data/local/tmp/fontbridge_native.conf`;
+  await ksuExec(cmd);
+}
+
+async function fontBridgeNativeToggle() {
+  fontBridgeNativeWebview = !fontBridgeNativeWebview;
+  const tb = document.getElementById("fbNativeToggleBtn");
+  if (tb) { tb.disabled = true; tb.textContent = "保存中…"; }
+  try {
+    await fontBridgeNativeWriteConfig();
+    fbNativeWebviewPending = true;
+    showToast(fontBridgeNativeWebview ? "已开启，重启手机后完全生效" : "已关闭，重启手机后完全生效", false, 6000);
+  } catch (e) {
+    showToast("保存失败：" + errText(e));
+  } finally {
+    if (tb) tb.disabled = false;
+    await refreshFontBridgeNative();
+  }
+}
+
+async function uploadNativeZipToTmp(file) {
+  const tmp = "/data/local/tmp/fontbridge-native-picked-" + Date.now() + ".zip";
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  const step = 0x8000;
+  for (let i = 0; i < buf.length; i += step) {
+    bin += String.fromCharCode.apply(null, buf.subarray(i, i + step));
+  }
+  const b64 = btoa(bin);
+  for (let i = 0; i < b64.length; i += 12000) {
+    const part = b64.slice(i, i + 12000);
+    const redir = i === 0 ? ">" : ">>";
+    await ksuExec(`printf '%s' '${part}' | base64 -d ${redir} '${tmp}'`);
+  }
+  return tmp;
+}
+
+async function fontBridgeNativeInstallZip(path) {
+  fontBridgeProgress(true, "正在校验 Native 签名并安装…", 30);
+  const inner = `sh ${MODDIR}/fontbridge_native_install.sh ${shq(path)}`;
+  let out = "";
+  try {
+    // The WebUI bridge already runs commands as root. Never hardcode
+    // /system/bin/su here: Magisk uses /debug_ramdisk/su and has no
+    // /system/bin/su, which used to make Native install fail on Magisk.
+    out = String(await ksuExec(`${inner} 2>&1`) || "");
+  } catch (e) {
+    fontBridgeProgress(false);
+    throw e;
+  }
+  if (!/OK:Native/.test(out)) {
+    fontBridgeProgress(false);
+    throw new Error(out.split("\n").pop() || "签名校验或安装失败");
+  }
+  fontBridgeProgress(true, "Native 安装完成", 100);
+  setTimeout(() => fontBridgeProgress(false), 900);
+  fontBridgeNativeRebootPending = true;
+  syncWebviewEntryVisibility();
+  const ib = document.getElementById("fbNativeInstallBtn");
+  if (ib) {
+    ib.textContent = "重启";
+    ib.classList.add("danger");
+    ib.style.background = "#b3261e";
+    ib.style.borderColor = "#b3261e";
+    ib.style.color = "#fff";
+  }
+  showToast("Native 已校验并安装，重启手机后生效");
+  await refreshFontBridgeNative();
+}
+
+async function onNativeZipPicked(inp) {
+  const file = inp && inp.files && inp.files[0];
+  if (!file) return;
+  if (!/\.zip$/i.test(file.name)) { showToast("请选择 Native ZIP"); return; }
+  try {
+    showToast("正在读取 ZIP…", true);
+    const tmp = await uploadNativeZipToTmp(file);
+    showToast("正在校验签名并安装…", true);
+    await fontBridgeNativeInstallZip(tmp);
+    setTimeout(() => { ksuExec(`rm -f '${tmp}'`).catch(() => {}); }, 15000);
+  } catch (e) {
+    showToast("安装失败：" + errText(e));
+  } finally {
+    inp.value = "";
+    await refreshFontBridgeNative();
+  }
+}
+
+async function fontBridgeNativeInstallFlow() {
+  if (fontBridgeNativeRebootPending) {
+    showToast("正在重启…", true);
+    try { await ksuExec("reboot"); } catch (e) {}
+    return;
+  }
+  if (fontBridgeNativeVersion && fontBridgeNativeLatest &&
+      fbCmpVer(fontBridgeNativeVersion, fontBridgeNativeLatest) >= 0) {
+    showToast("本地版本不低于线上版本，直接选择本地 ZIP", false, 4000);
+    openApkBrowser("native");
+    return;
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "modal-mask show";
+  wrap.style.zIndex = "1300";
+  const card = document.createElement("div");
+  card.className = "modal";
+  card.innerHTML = `<h3>安装 / 更新 FontBridge Native</h3>
+    <p style="word-break:break-word">当前：${fontBridgeNativeVersion ? "v" + fontBridgeNativeVersion.replace(/^v/, "") : "未安装"} · 最新版本：未检查<br>本地 ZIP 使用模块文件管理器选择，也可以从阿里云 / GitHub 下载。</p>
+    <div style="display:flex;flex-direction:column;gap:9px">
+      <button class="g-btn primary-blue" id="fbNativeBrowse">本地选择 ZIP</button>
+      <button class="g-btn" id="fbNativeOss" style="background:#ff6b00;border-color:#ff6b00;color:#fff">阿里云 OSS</button>
+      <button class="g-btn" id="fbNativeGh">GitHub</button>
+      <button class="g-btn" id="fbNativeCancel">取消</button>
+    </div>`;
+  const close = () => wrap.remove();
+  card.querySelector("#fbNativeCancel").onclick = close;
+  card.querySelector("#fbNativeBrowse").onclick = () => { close(); openApkBrowser("native"); };
+  card.querySelector("#fbNativeOss").onclick = () => { close(); fontBridgeNativeInstallOnline("oss"); };
+  card.querySelector("#fbNativeGh").onclick = () => { close(); fontBridgeNativeInstallOnline("github"); };
+  wrap.append(card);
+  document.body.append(wrap);
+}
+
+async function fontBridgeNativeInstallOnline(source) {
+  const btn = document.getElementById("fbNativeInstallBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "下载中…"; }
+  const tmp = "/data/local/tmp/fontbridge-native-download.zip";
+  const urls = source === "oss" ? FB_NATIVE_URLS.slice(0, 1)
+    : source === "github" ? FB_NATIVE_URLS.slice(1, 2)
+    : FB_NATIVE_URLS;
+  try {
+    fontBridgeProgress(true, "正在下载 FontBridge Native…", 10);
+    let ok = false;
+    for (const url of urls) {
+      try {
+        const out = String(await ksuExec(
+          `rm -f '${tmp}'; curl -L --fail --connect-timeout 12 -o '${tmp}' '${url}' 2>&1 || wget -O '${tmp}' '${url}' 2>&1`
+        ) || "");
+        const sz = String(await ksuExec(`wc -c < '${tmp}' 2>/dev/null`) || "").trim();
+        if (parseInt(sz, 10) > 100000) { ok = true; break; }
+      } catch (e) {}
+    }
+    if (!ok) throw new Error("在线下载失败，请改用本地 ZIP");
+    fontBridgeProgress(true, "正在校验并安装 Native…", 55);
+    if (btn) btn.textContent = "安装中…";
+    await fontBridgeNativeInstallZip(tmp);
+    fontBridgeProgress(true, "安装完成", 100);
+    setTimeout(() => fontBridgeProgress(false), 900);
+  } catch (e) {
+    fontBridgeProgress(false);
+    showToast("安装失败：" + errText(e));
+  } finally {
+    try { await ksuExec(`rm -f '${tmp}'`); } catch (e) {}
+    if (btn) { btn.disabled = false; btn.textContent = "安装 / 更新"; }
+    fontBridgeProgress(false);
+    await refreshFontBridgeNative();
+  }
+}
+
+async function fontBridgeNativeUninstall() {
+  const ok = await dialog({
+    title: "卸载 FontBridge Native",
+    msg: "卸载后全局 WebView 接管、CDP 和 Native 字体 Hook 会停止。\n重启后彻底移除。",
+    okText: "卸载",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    // Native 正常安装在主模块内（custom_font_switcher/zygisk）；旧版本才可能
+    // 以独立的 fontbridge_native 模块存在。先清掉旧独立模块，再写主模块移除标记。
+    try {
+      await ksuExec("if [ -d /data/adb/modules/fontbridge_native ] || [ -d /data/adb/modules_update/fontbridge_native ]; then if [ -x /data/adb/ksu/bin/ksud ]; then /data/adb/ksu/bin/ksud module uninstall fontbridge_native 2>&1; else rm -rf /data/adb/modules/fontbridge_native /data/adb/modules_update/fontbridge_native 2>&1; fi; fi; true");
+    } catch (e) {}
+    await ksuExec("printf 'remove\\n' > /data/local/tmp/fontbridge-native-remove");
+    await ksuExec("printf 'installed=0\\npending=1\\n' > /data/local/tmp/fontbridge-native-state.txt");
+    try {
+      await ksuExec("rm -f /data/local/tmp/fontbridge_native.conf /data/local/tmp/cdp.pid /data/local/tmp/cdp.log /data/local/tmp/cdpd.dex /data/local/tmp/fontbridge-native-picked-*.zip 2>/dev/null");
+    } catch (e) {}
+    fontBridgeNativeWebview = false;
+    try { await fontBridgeNativeWriteConfig(); } catch (e) {}
+    showToast("Native 已标记卸载，重启后彻底移除");
+  } catch (e) {
+    showToast("卸载失败：" + errText(e));
+  } finally {
+    await refreshFontBridgeNative();
+  }
+}
+
 /* ---------- FontBridge Hook 组件 ---------- */
-async function refreshFontBridge() {
+async function refreshFontBridge(forceLive) {
   const label = document.getElementById("fontBridgeLabel");
   const latestLabel = document.getElementById("fontBridgeLatestLabel");
   const lspLabel = document.getElementById("fontBridgeLsposedLabel");
@@ -19582,8 +20998,35 @@ async function refreshFontBridge() {
   setValue("googleLspLabel", "检测中…");
   await nextPaint();
   try {
-    // 一次 shell 调用拿 status + LSP scope + 必需包，减少每次进页面的等待。
-    const infoRaw = String(await ksuExec(`sh ${MODDIR}/fontbridge.sh info`) || "");
+    let infoRaw = "";
+    let fromCache = false;
+    if (!forceLive) {
+      let liveStatus = "";
+      try {
+        liveStatus = String(await ksuExec(`sh ${MODDIR}/fontbridge.sh status`) || "").trim();
+      } catch (e) {}
+      let snapshot = "";
+      try {
+        snapshot = String(await ksuExec("cat /data/local/tmp/fontbridge-hook-state.txt 2>/dev/null") || "");
+      } catch (e) {}
+      if (String(snapshot).trim()) {
+        const cut = snapshot.indexOf("__LSP__");
+        if (liveStatus && cut >= 0) infoRaw = liveStatus + "\n" + snapshot.slice(cut);
+        else infoRaw = snapshot;
+        fromCache = true;
+      }
+    }
+    if (!String(infoRaw || "").trim()) {
+      try {
+        infoRaw = String(await ksuExec(`sh ${MODDIR}/fontbridge.sh info`) || "");
+      } catch (e) {}
+    }
+    if (!fromCache && String(infoRaw).includes("__LSP__")) {
+      try { await ksuExec(`printf %s ${shq(infoRaw)} > /data/local/tmp/fontbridge-hook-state.txt`); } catch (e) {}
+    }
+    if (!String(infoRaw || "").trim()) {
+      throw new Error("FontBridge 状态读取失败");
+    }
     const _sections = infoRaw.split("__LSP__");
     const raw = _sections[0] || "";
     const _reqSplit = (_sections[1] || "").split("__REQ__");
@@ -19600,13 +21043,16 @@ async function refreshFontBridge() {
     fontBridgeReady = installed;
     fontBridgeLsp = lsp;
     fbCurrent = kv.version || "";
-    fbLatest = kv.latest || "";
+    fbLatest = kv.latest || fbOnlineLatest || "";
     setValue("fontBridgeLabel", installed ? (kv.version ? "v" + kv.version : "已安装") : "未安装");
-    let latestText = kv.latest ? "v" + kv.latest : "未知";
-    if (kv.latest) {
+    const resolvedLatest = kv.latest || fbOnlineLatest || "";
+    let latestText = resolvedLatest ? "v" + resolvedLatest : "未检查";
+    if (resolvedLatest) {
       if (!installed) latestText += "（未安装）";
-      else if (kv.version && kv.version === kv.latest) latestText += "（已是最新）";
-      else if (kv.version) latestText += "（可更新）";
+      else if (kv.version) {
+        const cmp = fbCmpVer(kv.version, resolvedLatest);
+        latestText += cmp === 0 ? "（已是最新）" : (cmp < 0 ? "（可更新）" : "（已是最新）");
+      }
     }
     setValue("fontBridgeLatestLabel", latestText);
     const scope = parseLspJson(lspRaw);
@@ -19620,16 +21066,21 @@ async function refreshFontBridge() {
       fontBridgeLspEnabled = !!scope.enabled;
       lspScopeList = scopeList;
     }
-    fontBridgeScopeOK = !!(scope && scope.enabled && required.every(x => scopeList.includes(x)));
-    if (!lsp) fontBridgeScopeOK = false;
+    const scopeInfo = googleScopeInfo(required, scopeList);
+    if (scopeInfo.mode === "both") googleSetForceNoGms(false);
     window.__googleRequired = required;
+    fontBridgeScopeOK = !!(scope && scope.enabled && scopeInfo.allow);
+    if (!lsp) fontBridgeScopeOK = false;
     setValue("fontBridgeLsposedLabel", lsp ? "正常" : "未安装");
     const missing = required.filter(x => !scopeList.includes(x));
     const googleLspText = !lsp ? "未安装"
       : !scope ? "读取失败"
       : !fontBridgeLspEnabled ? "未启用"
       : required.length === 0 ? "无需作用域"
-      : missing.length ? "未勾选 Play/GMS"
+      : scopeInfo.mode === "store_only" ? "仅 Play 商店（需强开）"
+      : scopeInfo.mode === "store_only_forced" ? "仅 Play 商店（强开）"
+      : scopeInfo.mode === "gms_only" ? "仅 Play 服务（不允许）"
+      : scopeInfo.mode === "none" ? "未勾选 Play/GMS"
       : "已就绪";
     setValue("googleLspLabel", googleLspText);
     [label, latestLabel, lspLabel].forEach(el => { if (el) { el.classList.remove("ok"); el.classList.remove("off"); } });
@@ -19652,6 +21103,7 @@ async function refreshFontBridge() {
     if (ub) ub.style.display = installed ? "" : "none";
     adaptInstalled = installed;
     applyAdaptVisibility();
+    try { await refreshFontBridgeNative(); } catch (e) {}
     updateGoogleGate();
     await enforceGoogleSafety();
   } catch (e) {
@@ -19674,7 +21126,7 @@ async function fetchTextTimeout(url, ms) {
   }
 }
 
-async function fontBridgeCheck() {
+async function fontBridgeCheck(silent) {
   let j = null;
   for (const url of [FB_META_ALIYUN, FB_META_GITHUB]) {
     const text = await fetchTextTimeout(url, 3000);
@@ -19684,16 +21136,24 @@ async function fontBridgeCheck() {
   if (j && j.version) {
     fbRemoteMeta = j;
     fbLatest = String(j.version);
+    fbOnlineLatest = fbLatest;
     const el = document.getElementById("fontBridgeLatestLabel");
-    if (el) setValue("fontBridgeLatestLabel", "v" + j.version);
-    showToast("最新 Hook 版本：v" + j.version);
+    if (el) {
+      let t = "v" + j.version;
+      if (fbCurrent) {
+        const cmp = fbCmpVer(fbCurrent, String(j.version));
+        t += cmp === 0 ? "（已是最新）" : (cmp < 0 ? "（可更新）" : "（已是最新）");
+      }
+      setValue("fontBridgeLatestLabel", t);
+    }
+    if (!silent) showToast("最新 Hook 版本：v" + j.version);
     return;
   }
   try {
     const out = String(await ksuExec(`sh ${MODDIR}/fontbridge.sh check`) || "").trim();
     const line = out.split("\n").find(x => x.startsWith("OK") || x.startsWith("提示"));
-    showToast(line || "检查失败，请检查网络");
-  } catch (e) { showToast("检查失败，请检查网络"); }
+    if (!silent) showToast(line || "检查失败，请检查网络");
+  } catch (e) { if (!silent) showToast("检查失败，请检查网络"); }
 }
 
 
@@ -19734,7 +21194,7 @@ function fontBridgeInstallZip(path) {
       showToast("安装失败：" + errText(e));
     } finally {
       busy = false;
-      await refreshFontBridge();
+      await refreshFontBridge(true);
     }
   });
 }
@@ -19752,9 +21212,20 @@ function fontBridgeInstallFile(path) {
       showToast("安装失败：" + errText(e));
     } finally {
       busy = false;
-      await refreshFontBridge();
+      await refreshFontBridge(true);
     }
   });
+}
+
+function fbCmpVer(a, b) {
+  const pa = String(a || "").replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map(Number);
+  const pb = String(b || "").replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map(Number);
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
 }
 
 function fontBridgeInstallButton() {
@@ -19765,9 +21236,9 @@ function fontBridgeInstallButton() {
     ksuExec("reboot").catch(() => {});
     return;
   }
-  if (fbCurrent && fbLatest && fbCurrent === fbLatest) {
-    showToast("已是最新版本，可选择本地 ZIP 重新安装", false, 4000);
-    openApkBrowser();
+  if (fbCurrent && fbLatest && fbCmpVer(fbCurrent, fbLatest) >= 0) {
+    showToast("本地版本不低于线上版本，直接选择本地 ZIP", false, 4000);
+    openApkBrowser("hook");
     return;
   }
   fontBridgeInstallFlow();
@@ -19779,20 +21250,29 @@ function fontBridgeInstallRun(source) {
   busy = true;
   fontBridgeProgress(true, source === "local" ? "正在安装 FontBridge…" : "正在从" + (source === "oss" ? "阿里云 OSS" : "GitHub") + "下载…", 15);
   nextPaint().then(async () => {
+    let out = "";
+    let failed = false;
     try {
-      const cmd = source === "local" ? `sh ${MODDIR}/fontbridge.sh install`
-        : `sh ${MODDIR}/fontbridge.sh install-url '${url}'`;
-      const out = String(await ksuExec(cmd) || "");
-      fontBridgeProgress(true, "安装完成", 100);
-      setTimeout(() => fontBridgeProgress(false), 900);
-      showToast(out.trim().slice(0, 160) || "完成");
-      fbRebootPending = true;
+      const cmd = `sh ${MODDIR}/fontbridge.sh install-url '${url}'`;
+      out = String(await ksuExec(cmd) || "");
+      if (!/OK[：:]/i.test(out)) failed = true;
     } catch (e) {
-      fontBridgeProgress(false);
-      showToast("安装失败：" + errText(e));
+      out = errText(e);
+      failed = true;
+    }
+    try {
+      if (!failed) {
+        fontBridgeProgress(true, "安装完成", 100);
+        setTimeout(() => fontBridgeProgress(false), 900);
+        showToast(out.trim().slice(0, 160) || "完成");
+        fbRebootPending = true;
+      } else {
+        fontBridgeProgress(false);
+        showToast("安装失败：" + out);
+      }
     } finally {
       busy = false;
-      await refreshFontBridge();
+      await refreshFontBridge(true);
     }
   });
 }
@@ -19804,7 +21284,7 @@ async function fontBridgeInstallFlow() {
   const card = document.createElement("div");
   card.className = "modal";
   card.innerHTML = `<h3>安装 / 更新 FontBridge</h3>
-    <p style="word-break:break-word">当前：${fbCurrent ? "v" + fbCurrent : "未安装"} · 最新版本：${fbLatest ? "v" + fbLatest : "未知"}<br>本地 ZIP 用模块文件管理器选择，也可以从阿里云 / GitHub 下载。</p>
+    <p style="word-break:break-word">当前：${fbCurrent ? "v" + fbCurrent : "未安装"} · 最新版本：${fbLatest ? "v" + fbLatest : "未知"}<br>本地 ZIP 用模块文件管理器选择，也可以从阿里云 / GitHub 下载。<br><b>增强模式</b>：Hook 和 FontBridge Native 同时安装后生效（系统字体文件重定向）；只装 Hook 是基础模式。WebView 网页字体由 WebUI 替换独立负责。</p>
     <div style="display:flex;flex-direction:column;gap:9px">
       <button class="g-btn primary-blue" id="fbBrowse">本地选择 ZIP</button>
       <button class="g-btn" id="fbOss" style="background:#ff6b00;border-color:#ff6b00;color:#fff">阿里云 OSS</button>
@@ -19855,7 +21335,7 @@ async function fontBridgeAction(action) {
     showToast("执行失败：" + errText(e));
   } finally {
     busy = false;
-    await refreshFontBridge();
+    await refreshFontBridge(true);
   }
 }
 
@@ -19872,10 +21352,12 @@ let adaptServer = "";
 let adaptManifestBase = "";
 let adaptShowSystem = false;
 let adaptQuery = "";
-let adaptLimit = 60;
+let adaptLimit = 9999;
 let adaptScanning = {};
 let adaptCollapsed = {};
 const ADAPT_SERVER = "https://fontadapt-api.2188366745q.workers.dev";
+const WEBVIEW_COMMUNITY_ALIYUN = "https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/webview/community.json";
+const WEBVIEW_COMMUNITY_API = ADAPT_SERVER + "/v1/webview";
 
 function adaptErrText(j) {
   if (!j) return "网络错误或服务器不可用";
@@ -19942,8 +21424,9 @@ async function refreshAdapt(forceIcons) {
     adaptData = out.split("\n").map(x => x.trim()).filter(x => x.startsWith("{")).map(x => {
       try { return JSON.parse(x); } catch (e) { return null; }
     }).filter(Boolean);
+    adaptIconsLoaded = false;
     adaptLoaded = true;
-    adaptLimit = 60;
+    adaptLimit = 9999;
     await loadAdaptNames();
     // 先把应用列表画出来，图标缓存再读/后台生成，避免整页停在“请稍候”。
     renderAdapt();
@@ -20021,6 +21504,12 @@ async function applyIconLines(out) {
 
 async function loadVisibleIcons() {
   if (adaptVisibleIconLoading) return;
+  // With the webroot/icons symlink the PNGs are served directly; avoid
+  // pushing megabytes of base64 through ksuExec.
+  if (adaptIconVersion) {
+    try { renderAdaptList(); } catch (e) {}
+    return;
+  }
   adaptVisibleIconLoading = true;
   try {
     const installed = new Set(adaptData.map(x => x.pkg));
@@ -20029,7 +21518,7 @@ async function loadVisibleIcons() {
     const add = x => { if (x && x.pkg && !seen.has(x.pkg)) { seen.add(x.pkg); wanted.push(x.pkg); } };
     adaptData.filter(x => x.adapted).forEach(add);
     adaptRemote.filter(x => x && x.status !== "removed" && installed.has(x.pkg)).forEach(add);
-    adaptData.filter(x => !x.adapted && (adaptShowSystem || !x.system) && adaptMatch(x))
+    adaptData.filter(x => !x.adapted && adaptMatch(x))
       .slice(0, adaptLimit).forEach(add);
     for (let i = 0; i < wanted.length; i += 20) {
       const batch = wanted.slice(i, i + 20);
@@ -20107,7 +21596,9 @@ function adaptRow(x, mode) {
   const on = x.allow && !x.off;
   const delisted = adaptDelisted.has(x.pkg);
   let actions = "";
-  if (x.adapted) {
+  if (mode === "f") {
+    actions = `<button class="g-btn" style="flex:1;padding:12px;color:#c0392b;border-color:#c0392b" onclick="adaptToggle('${adaptEsc(x.pkg)}',false)">关闭强制接管</button>`;
+  } else if (x.adapted) {
     if (delisted) {
       actions = `<button class="g-btn primary-blue" style="flex:1;padding:12px" onclick="adaptToggle('${adaptEsc(x.pkg)}',${on ? "false" : "true"})">${on ? "关闭适配" : "开启适配"}</button>
         <button class="g-btn" style="flex:1;padding:12px;color:#c0392b;border-color:#c0392b" onclick="adaptRemove('${adaptEsc(x.pkg)}')">删除本地适配</button>`;
@@ -20126,7 +21617,7 @@ function adaptRow(x, mode) {
   const icon = iconSrc
     ? `<img class="adapt-icon" loading="lazy" alt="" src="${iconSrc}" style="object-fit:cover" onerror="if(this.dataset.fb){this.style.display='none'}else{this.dataset.fb='1';this.src='${x.icon ? "data:image/png;base64," + x.icon : ""}'}">`
     : "";
-  return `<div class="adapt-card" style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0">
+  return `<div class="adapt-card" data-system="${x.system ? "1" : "0"}" data-needs-system="${(!x.adapted && x.system) ? "1" : "0"}" style="display:${(!x.adapted && x.system && !adaptShowSystem) ? "none" : ""};background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0">
     <div style="display:flex;gap:10px;align-items:flex-start">
       <div style="flex:1;min-width:0">
         <div class="adapt-name" style="font-size:14px;font-weight:600">${adaptEsc(x.name || x.pkg)}</div>
@@ -20255,8 +21746,19 @@ function adaptMatch(x) {
   return !q || String(x.pkg).toLowerCase().includes(q) || String(x.name || "").toLowerCase().includes(q);
 }
 
+function adaptApplySystemFilter() {
+  document.querySelectorAll('#adaptList [data-needs-system="1"]').forEach(el => {
+    el.style.display = adaptShowSystem ? "" : "none";
+  });
+}
+
 function adaptHeaderHtml() {
-  return `<div style="display:flex;gap:8px;margin:0 0 10px">
+  return `<div class="status-box fade"><div class="status-row"><span class="label">当前模式</span><span class="value" id="adaptModeLabel">${fbHookEnhanceText()}</span></div></div>
+  <div class="g-hint" style="margin:0 0 10px;line-height:1.6;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px">
+    <b>基础模式</b>：只安装/启用 Hook，只替换应用内 Java 字体。<br>
+    <b>增强模式</b>：同时安装 Hook + FontBridge Native（Zygisk），额外支持系统字体文件重定向。WebView 网页字体由 WebUI 替换独立负责。
+  </div>
+  <div style="display:flex;gap:8px;margin:0 0 10px">
     <button class="g-btn" style="width:auto;padding:13px" onclick="refreshAdapt(true)">刷新</button>
     <button class="g-btn primary-blue" style="flex:1;padding:13px" onclick="adaptSync()">同步社区列表</button>
   </div>
@@ -20264,7 +21766,7 @@ function adaptHeaderHtml() {
     <input id="adaptSearch" class="txt" style="margin:0;width:100%" placeholder="搜索应用名或包名" value="${adaptEsc(adaptQuery)}" oninput="adaptSearchInput(this.value)" autocomplete="off">
   </div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-    <label class="g-hint" style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" ${adaptShowSystem ? "checked" : ""} onchange="adaptShowSystem=this.checked;loadVisibleIcons();renderAdapt()"> 显示系统应用</label>
+    <label class="g-hint" style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" ${adaptShowSystem ? "checked" : ""} onchange="adaptShowSystem=this.checked;adaptApplySystemFilter()"> 显示系统应用</label>
   </div>
   <div class="g-hint" style="color:#d0a040;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px">
     ⚠ 银行、支付、游戏、反作弊类应用不推荐开启，可能检测 Hook、闪退或风控。系统核心组件已由模块强制排除。</div>
@@ -20308,8 +21810,9 @@ function renderAdaptList() {
   const community = [...remoteByPkg.values()].filter(x => x.trust !== "official" && matchQuery(x));
   // 下架和移除都回到本地适配，不单独分区。
   const localOnly = adaptedRows.filter(x => !remotePkgs.has(x.pkg) && matchQuery(x));
-  const unadaptedAll = adaptData.filter(x => !x.adapted && !remotePkgs.has(x.pkg) && (adaptShowSystem || !x.system) && matchQuery(x));
-  const unadapted = unadaptedAll.slice(0, adaptLimit);
+  const forcedRows = adaptData.filter(x => !x.adapted && x.allow && !x.off && matchQuery(x));
+  const unadaptedAll = adaptData.filter(x => !x.adapted && !(x.allow && !x.off) && !remotePkgs.has(x.pkg) && matchQuery(x));
+  const unadapted = unadaptedAll;
 
   const section = (key, title, rows, empty) => {
     const open = !adaptCollapsed[key];
@@ -20326,16 +21829,17 @@ function renderAdaptList() {
     const primary = local
       ? `<button class="g-btn primary-blue" style="width:100%;padding:12px" onclick="adaptToggle('${adaptEsc(x.pkg)}',${on ? "false" : "true"})">${on ? "关闭适配" : "开启适配"}</button>`
       : `<button class="g-btn primary-blue" style="width:100%;padding:12px" onclick="adaptRemoteApply('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}')">使用此适配</button>`;
-    const secondary = kind === "官方"
+    const smallActions = kind === "官方"
       ? (x.profileHash
-        ? `<button class="g-btn" style="width:auto;padding:9px 14px" onclick="adaptOfficialAdvice('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}',${Number(x.versionCode||0)})">建议</button>`
-        : '<span class="g-hint">已应用官方配置 · 离线</span>')
+        ? `<button class="g-btn" style="width:40px;padding:4px 0;font-size:11px;min-width:0" onclick="adaptOfficialAdvice('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}',${Number(x.versionCode||0)})">建议</button>`
+        : '<span class="g-hint">离线配置</span>')
       : (!x.profileHash
-        ? '<span class="g-hint">已应用社区配置 · 离线</span>'
-        : `<button class="g-btn" style="width:auto;padding:9px 14px" onclick="adaptVote('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}','agree')">认同</button>
-           <button class="g-btn" style="width:auto;padding:9px 14px" onclick="adaptCorrect('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}')">纠正</button>`);
+        ? '<span class="g-hint">离线配置</span>'
+        : `<button class="g-btn" style="width:40px;padding:4px 0;font-size:11px;min-width:0" onclick="adaptVote('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}','agree')">认同</button>
+           <button class="g-btn" style="width:40px;padding:4px 0;font-size:11px;min-width:0" onclick="adaptCorrect('${adaptEsc(x.pkg)}','${adaptEsc(x.profileHash)}')">纠正</button>`);
     const localRow = adaptData.find(y => y.pkg === x.pkg);
     const iconSrc = adaptIconSrc(x) || adaptIconSrc(localRow) || adaptIconUrl(x) || adaptIconUrl(localRow);
+    const warning = String(x.warning || "").trim();
     const icon = iconSrc
       ? `<img class="adapt-icon" loading="lazy" alt="" src="${iconSrc}" style="object-fit:cover" onerror="if(this.dataset.fb){this.style.display='none'}else{this.dataset.fb='1';this.src='${(x.icon || (localRow && localRow.icon)) ? "data:image/png;base64," + (x.icon || localRow.icon) : ""}'}">`
       : "";
@@ -20344,31 +21848,32 @@ function renderAdaptList() {
         <div style="flex:1;min-width:0">
           <div class="adapt-name" style="font-size:15px;font-weight:600">${adaptEsc(x.name || x.pkg)} <span style="color:#4da3ff;font-size:12px">${kind}</span></div>
           <div class="g-hint adapt-pkg" style="margin-top:2px">${adaptEsc(x.pkg)}</div>
+          ${warning ? `<div class="g-hint" style="margin-top:4px;color:#d0a040">⚠ ${adaptEsc(warning)}</div>` : ""}
           ${kind === "官方"
             ? '<div class="g-hint">官方适配 · 仅收集使用建议</div>'
             : `<div class="g-hint">认同 ${c.agree||0} · 闪退 ${c.crash||0} · 不生效 ${c.no_effect||0} · 路径错 ${c.wrong_path||0}</div>`}
         </div>
-        ${icon}
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 0 auto;width:40px">
+          ${icon}
+          <div style="display:flex;flex-direction:column;gap:4px;width:40px;align-items:center">${smallActions}</div>
+        </div>
       </div>
       <div style="margin-top:10px">${primary}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${secondary}</div>
     </div>`;
   };
 
   let html = section("official", "官方适配", official.map(x => remoteRow(x, "官方")), "暂无官方适配");
   html += section("community", "社区适配", community.map(x => remoteRow(x, "社区")), "暂无社区适配；点上方“同步社区列表”获取。");
   html += section("local", "本地适配", localOnly.map(x => adaptRow(x, "l")), "暂无本地适配");
+  html += section("forced", "强制接管", forcedRows.map(x => adaptRow(x, "f")), "暂无强制接管");
   html += section("unadapted", "未适配", unadapted.map(x => adaptRow(x, "u")), "暂无");
-  if (!adaptCollapsed.unadapted && unadaptedAll.length > unadapted.length) {
-    html += `<button class="g-btn" style="margin-top:10px" onclick="adaptLimit+=60;loadVisibleIcons();renderAdaptList()">显示更多（剩余 ${unadaptedAll.length - unadapted.length}）</button>`;
-  }
   list.innerHTML = html;
 }
 
 let adaptSearchTimer = 0;
 function adaptSearchInput(v) {
   adaptQuery = v;
-  adaptLimit = 60;
+  adaptLimit = 9999;
   // 只更新列表，不重建搜索框，避免输入法被顶掉、键盘收起。
   clearTimeout(adaptSearchTimer);
   adaptSearchTimer = setTimeout(async () => {
@@ -20425,7 +21930,8 @@ function adaptReasonDialog() {
       ["detected", "被应用检测"],
       ["wrong_path", "路径不对"],
       ["version_changed", "应用版本已更新"],
-      ["not_recommended", "游戏/银行/支付，不应推荐"]
+      ["not_recommended", "游戏/银行/支付，不应推荐"],
+      ["downvote", "下架这个适配（不再推荐）"]
     ];
     card.innerHTML = `<h3>纠正社区适配</h3>
       <p>需要访问 Workers 服务器，网络不通请先开启 VPN。</p>
@@ -20456,6 +21962,28 @@ function adaptReasonDialog() {
 async function adaptCorrect(pkg, hash) {
   const reason = await adaptReasonDialog();
   if (!reason) return;
+  if (reason === "downvote") {
+    const ok = await adaptConfirm(
+      "申请下架社区适配",
+      "确定把这个社区适配从社区列表下架吗？\n需要访问海外 Workers，国内网络可能需要 VPN。",
+      "下架"
+    );
+    if (!ok) return;
+    try {
+      const r = await fetch(ADAPT_SERVER + "/v1/downvote", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-Device-Id": await adaptDeviceKey()},
+        body: JSON.stringify({profileHash: hash, reason: "用户申请下架"}),
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      showToast("已申请下架，正在同步社区列表");
+      await adaptSync(true);
+      renderAdaptList();
+    } catch (e) {
+      showToast("下架失败，海外服务器可能需要 VPN：" + errText(e));
+    }
+    return;
+  }
   await adaptVote(pkg, hash, reason, true);
 }
 
@@ -20645,12 +22173,38 @@ async function adaptScanDone(pkg) {
       if (m && !m[1].startsWith("android.graphics.Typeface@") && !/^(null|undefined)$/i.test(m[1])) fams.add(m[1]);
       const f = line.match(/File:(\/data\/user\/0\/[^\s]+)/);
       if (f) paths.add(f[1].replace(/^.*?\/files\//, "/files/").replace(/^.*?\/cache\//, "/cache/"));
+      // Telegram 这类应用用 Typeface.Builder(AssetManager, "fonts/xxx.ttf")
+      // 或 createFromAsset 读取 APK 内字体，扫描日志里只有资源路径，没有 family；
+      // 之前只识别 File: 路径，导致把这类应用误判成“没有 Java 字体入口”。
+      const asset = line.match(/^Typeface\.(?:Builder\.<init>|createFromAsset) \|\| AssetManager (\S+)/);
+      if (asset) paths.add(asset[1]);
     }
     if (!fams.size && !paths.size) {
-      await adaptAlert("扫描日志里没有可用的 family 或路径，暂时不能适配。", "没有可用数据");
+      const go = await dialog({
+        title: "没有可用的 Java 字体入口",
+        msg: "这个应用可能使用原生渲染、WebView 或终端字体，\n" +
+             "扫描不到 family / 路径是正常现象。\n\n" +
+             "可以尝试强制让 FontBridge 接管它的 Java 字体；\n" +
+             "如果应用自带字体或使用 native 渲染，可能仍然不会变。\n\n" +
+             "X、Termux 这类应用请优先使用 WebView / 终端自己的字体方案。",
+        okText: "强制接管"
+      });
+      if (!go) return;
+      try {
+        await ksuExec(`sh ${MODDIR}/adapt.sh set ${pkg} on`);
+        await ksuExec(`sh ${MODDIR}/fontbridge.sh sync-font 1`);
+        await reloadAdaptRows();
+        renderAdaptList();
+        showToast("已强制接管，可在「强制接管」列表关闭；重启该应用生效", false, 6000);
+      } catch (e) {
+        showToast("强制接管失败：" + errText(e), false, 6000);
+      }
       return;
     }
     await ksuExec(`sh ${MODDIR}/adapt.sh save ${pkg} '${[...fams].join(",")}' '${[...paths].join(",")}' 0 local`);
+    // The saved profile only records the target; copy the current font into
+    // the app's private dir so FontBridge can build its CustomFallback.
+    try { await ksuExec(`sh ${MODDIR}/fontbridge.sh sync-font 1`); } catch (_) {}
     showToast("适配已保存");
     await refreshAdapt();
   } catch (e) { showToast("处理失败：" + errText(e)); }
@@ -20658,7 +22212,7 @@ async function adaptScanDone(pkg) {
 
 /* ---------- GitHub 更新 ---------- */
 const UPDATE_CHECK_KEY = "cf_update_checked";
-const UPDATE_CACHE_KEY = "cf_update_info";
+const UPDATE_CACHE_KEY = "cf_update_info_alex";
 let updateInfo = null;
 
 function parseKV(out) {
@@ -20667,16 +22221,9 @@ function parseKV(out) {
   return o;
 }
 
-// 更新检查用的常量（2026-10-18 改 fetch 方案后新增）
-//   为什么不用 Worker：它没有 Access-Control-Allow-Origin，浏览器 fetch 会被拦
-//   raw 实测 CORS='*' 且内容最新；jsdelivr 也有 CORS 但有 CDN 缓存延迟，作备选
-const MIRROR_UPDATE_JSON = "https://cfs-downloads-q2188366745.oss-cn-hangzhou.aliyuncs.com/update.json";
-const UPD_JSON_URLS = [
-  // 国内优先走阿里云镜像；失败后回 GitHub。GitHub 仍是主发布源。
-  MIRROR_UPDATE_JSON,
-  "https://raw.githubusercontent.com/ayss2188/custom-font-switcher/main/update.json",
-  "https://cdn.jsdelivr.net/gh/ayss2188/custom-font-switcher@main/update.json",
-];
+// 主模块只跟随自用 fork，插件保持各自原有的更新来源。
+const MIRROR_UPDATE_JSON = CFSModuleUpdates.urls[0];
+const UPD_JSON_URLS = CFSModuleUpdates.urls;
 let updateBusy = false;
 
 async function checkUpdate(force) {
@@ -20719,7 +22266,7 @@ async function checkUpdate(force) {
         const r = await withTimeout(fetch(url + "?t=" + Date.now(), { cache: "no-store" }), 3000);
         if (r && r.ok) {
           const j = await r.json();
-          if (j && (j.versionCode || j.version)) { json = j; break; }
+          if (CFSModuleUpdates.isValidManifest(j)) { json = j; break; }
         }
       } catch (e) {
         errMsg = errText(e);
@@ -21039,6 +22586,28 @@ async function loadOnlineChangelog() {
     if (btn) { btn.disabled = false; btn.textContent = "看线上最新"; }
     return;
   }
+  if (window.__logKind === "native") {
+    const box = document.getElementById("logText");
+    const ld = document.getElementById("logLoading");
+    const btn = document.getElementById("logOnlineBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "联网中…"; }
+    if (ld) ld.style.display = "flex";
+    await nextPaint();
+    const online = await fetchTextTimeout(FB_NATIVE_LOG_ALIYUN, 3000);
+    if (box) {
+      if (online && online.trim()) {
+        box.dataset.local = box.dataset.local || box.textContent;
+        box.textContent = online.trim();
+      } else {
+        box.textContent = "读取失败，请检查网络。\n\n" + (box.dataset.local || box.textContent);
+      }
+      box.style.display = "block";
+      box.scrollTop = 0;
+    }
+    if (ld) ld.style.display = "none";
+    if (btn) { btn.disabled = false; btn.textContent = "看线上最新"; }
+    return;
+  }
 
   const box = document.getElementById("logText");
   const ld = document.getElementById("logLoading");
@@ -21050,27 +22619,26 @@ async function loadOnlineChangelog() {
   try {
     let json = null;
     const isEngine = window.__logKind === "engine";
-    for (const repo of UPD_REPOS) {
+    for (const repo of (isEngine ? UPD_REPOS : [CFSModuleUpdates.repo])) {
       for (const url of (isEngine ? [
         "https://cfs-downloads-q2188366745.oss-cn-hangzhou.aliyuncs.com/engine.json",
         "https://raw.githubusercontent.com/" + repo + "/main/engine.json",
         "https://cdn.jsdelivr.net/gh/" + repo + "@main/engine.json",
-      ] : [
-        MIRROR_UPDATE_JSON,
-        "https://raw.githubusercontent.com/" + repo + "/main/update.json",
-        "https://cdn.jsdelivr.net/gh/" + repo + "@main/update.json",
-      ])) {
+      ] : UPD_JSON_URLS)) {
         try {
           const bust = (url.includes("?") ? "&" : "?") + "t=" + Date.now();
           const r = await withTimeout(fetch(url + bust, { cache: "no-store" }), 3000);
-          if (r && r.ok) { json = await r.json(); break; }
+          if (r && r.ok) {
+            const candidate = await r.json();
+            if (isEngine || CFSModuleUpdates.isValidManifest(candidate)) { json = candidate; break; }
+          }
         } catch (e) { /* 换下一个源 */ }
       }
       if (json) break;
     }
     if (!json) throw new Error("连不上 GitHub（挂个梯子再试）");
     const logUrl = json.changelog || json.CHANGELOG ||
-      (isEngine ? ("https://raw.githubusercontent.com/" + repo + "/main/ENGINE-CHANGELOG.md") : "");
+      (isEngine ? ("https://raw.githubusercontent.com/" + UPD_REPOS[0] + "/main/ENGINE-CHANGELOG.md") : "");
     if (!logUrl) throw new Error("update.json 里没有 changelog 地址");
     const logBust = (logUrl.includes("?") ? "&" : "?") + "t=" + Date.now();
     const r2 = await withTimeout(fetch(logUrl + logBust, { cache: "no-store" }), 12000);
@@ -21160,15 +22728,13 @@ function closeChangelog() {
 
 async function installUpdate() {
   if (busy || !updateInfo || updateInfo.HAS !== "1") return;
-  const _src = await dialog({
+  const confirmed = await dialog({
     title: "安装新版本 " + updateInfo.NEW_VER + "？",
-    msg: "选择模块更新包下载线路。\n\n阿里云 OSS：国内直连，不需要 VPN。\nGitHub：海外线路，国内可能需要 VPN。\n\n字体库、设置和当前字体选择都会保留，安装完成后重启生效。",
-    okText: "阿里云 OSS",
-    altText: "GitHub",
-    order: "cancel-ok-alt"
+    msg: "从自用分支的 GitHub Release 下载。字体库和设置会保留，安装后需要完整重启。",
+    okText: "从 GitHub 下载"
   });
-  if (_src === null) return;
-  const _source = _src === "alt" ? "github" : "aliyun";
+  if (!confirmed) return;
+  const _source = "github";
   // ★ 2026-10-19（实测：退出 UI 重进还能再点安装 → 可能并发装两次）：
   //   前端这里加一道互斥；后端 installbg 也会拒绝（返回 OK:running）。
   if (updRunning) { showToast("正在安装中，请等它结束（不要重复点击）", true); return; }
@@ -21405,7 +22971,7 @@ async function resumeRunningUpdate() {
 // Returning from LSPosed should immediately re-read module/scope state.
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState === "visible" && typeof refreshFontBridge === "function") {
-    refreshFontBridge().catch(function () {});
+    refreshFontBridge().catch(function () {}); refreshFontBridgeNative().catch(function () {});
   }
 });
 
@@ -21440,12 +23006,21 @@ document.addEventListener("visibilitychange", function () {
   //   后端是串行的，它一慢，首屏就得排队 —— 用户看到的就是"点开卡很久才出画面"。
   //   现在等首屏数据拿完再补谷歌状态，而且再让一步（setTimeout）避免撞在一起。
   refreshFontBridge().catch(() => {});
+  setTimeout(() => { if (typeof fontBridgeCheck === "function") fontBridgeCheck(true).catch(() => {}); }, 1200);
+  setTimeout(() => {
+    if (window.__fbNativeAutoChecked) return;
+    window.__fbNativeAutoChecked = true;
+    if (typeof fontBridgeNativeCheck === "function") fontBridgeNativeCheck(true).catch(() => {});
+  }, 1400);
   refreshGoogle(false).catch(() => {});
   await refreshAll();
   // 版本变化后补一次字体档案（1.4.5 起支持），放到后台，先让首屏可用
   setTimeout(() => { ensureFontData().catch(() => {}); }, 1200);
   setTimeout(() => { ensureScanCache().catch(() => {}); }, 900);
-  setTimeout(() => { refreshFontBridge().catch(() => {}); }, 700);
+  setTimeout(() => {
+    refreshFontBridge().catch(() => {});
+    refreshFontBridgeNative().catch(() => {});
+  }, 700);
   // 首屏数据就绪后再探测字体工具箱，跟 Google 状态同一条加载链
   if (UI.noEngineProbe !== "1") setTimeout(async () => {
     try {
@@ -21586,27 +23161,29 @@ async function updCheck(manual) {
   if (manual && lbl) lbl.textContent = "检查中…";
   const cur = await u2curVer();
   UPD2.curVer = cur.ver; UPD2.curCode = cur.code;
+  UPD2.has = false; UPD2.zipUrl = ""; UPD2.aliyunUrl = "";
   let j = null;
   for (const u of UPD_JSON_URLS) {
     try {
-      const r = await fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+      const r = await withTimeout(fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" }), 3000);
       if (!r.ok) continue;
       const tmp = await r.json();
-      if (tmp && tmp.versionCode) { j = tmp; break; }
+      if (CFSModuleUpdates.isValidManifest(tmp)) { j = tmp; break; }
     } catch (e) {}
   }
   if (!j) {
-    UPD2.phase = "idle";
-    if (lbl) { lbl.textContent = "检查失败（可能要梯子）"; lbl.className = "value off"; }
+    UPD2.phase = "error";
+    UPD2.msg = "无法读取自用分支更新信息；可以继续使用当前版本。";
+    if (lbl) { lbl.textContent = "暂未取得自用版本更新信息"; lbl.className = "value off"; }
     u2paint();
-    if (manual) showToast("检查失败：连不上阿里云更新信息");
+    if (manual) showToast("检查失败：无法读取自用分支更新信息");
     return;
   }
   UPD2.newVer = String(j.version || "");
   UPD2.newCode = parseInt(j.versionCode, 10) || 0;
   UPD2.has = UPD2.newCode > UPD2.curCode;
   UPD2.zipUrl = String(j.zipUrl || "");
-  UPD2.aliyunUrl = String(j.aliyunZipUrl || "");
+  UPD2.aliyunUrl = "";
   if (lbl) {
     lbl.textContent = UPD2.newVer + (UPD2.has ? "（可更新）" : "（已是最新）");
     lbl.className = "value " + (UPD2.has ? "active" : "off");
@@ -21628,15 +23205,7 @@ async function updMainClick() {
   if (UPD2.phase === "done") { doReboot(); return; }
   if (UPD2.phase === "downloading" || UPD2.phase === "installing") return;
   if (!UPD2.has) return;
-  const route = await dialog({
-    title: "选择下载线路",
-    msg: "GitHub：主发布源。\n阿里云 OSS：国内下载，速度更快。\n\n两边安装包相同，都会校验 SHA256。",
-    okText: "阿里云 OSS",
-    altText: "GitHub",
-    order: "cancel-ok-alt",
-  });
-  if (route === null) return;
-  updInstall(route === "alt" ? "github" : "aliyun");
+  return updInstall("github");
 }
 
 /* 开始下载+安装 */
@@ -21658,7 +23227,7 @@ function cfsWithTimeout6(promise) {
 }
 
 async function updInstall(source) {
-  const src = source === "aliyun" ? "aliyun" : "github";
+  const src = "github";
   window.__updActive = true;   // 本次会话里允许显示待重启
   if (!UPD2.has) { showToast("没有可安装的新版本"); return; }
   if (src === "aliyun" && !UPD2.aliyunUrl) { showToast("这个版本没有配置阿里云 OSS 下载"); return; }
@@ -21669,16 +23238,6 @@ async function updInstall(source) {
     okText: "从" + (src === "aliyun" ? "阿里云 OSS" : "GitHub") + "下载"
   });
   if (!yes) return;
-
-  // GitHub 源先做 6 秒连通性预检；阿里云直连不经过 GitHub，直接开始。
-  if (src === "github") {
-    try {
-      await cfsWithTimeout6(fetch(UPD_JSON_URLS[0] + "?t=" + Date.now(), { cache: "no-store" }));
-    } catch (e) {
-      showToast("连不上 GitHub（可能没连 VPN），已取消更新");
-      return;
-    }
-  }
 
   UPD2.phase = "downloading";
   UPD2.msg = "";
@@ -21807,7 +23366,6 @@ if (false && doneVer && window.__updJustFinished) { UPD2.phase = "done"; window.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
   else run();
 })();
-
 </script>
 
 
@@ -21896,4 +23454,3 @@ if (false && doneVer && window.__updJustFinished) { UPD2.phase = "done"; window.
 
 </body>
 </html>
-

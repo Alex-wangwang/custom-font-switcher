@@ -47,6 +47,10 @@ _cfs_clear_stale_update_state
 #   （只是标记没删掉），这种情况绝不能误清用户的字体。
 
 MODDIR=${0%/*}
+# Apply/remove an optionally staged Native add-on before Zygisk Next starts.
+if [ -f "$MODDIR/fontbridge_native_install.sh" ]; then
+  sh "$MODDIR/fontbridge_native_install.sh" boot >/dev/null 2>&1
+fi
 # 商店缓存桥接：必须在 zygote 起来之前挂，应用（含商店）才看得到
 # ★ 2026-10-21：桥接功能已摘除（对 Play 商店无效，且会让部分 Google 应用异常）
 #   这行不再执行，只留注释说明历史原因。
@@ -84,27 +88,58 @@ if [ -f "$MODDIR/.booting" ] && [ "$_NO_RESCUE" != 1 ]; then
   _BID=$(tr -d '[:space:]' 2>/dev/null < "$MODDIR/.booting")
   _OKBOOT=0
   if [ -n "$_BID" ] && [ -f "$LOGDIR/boot_events.log" ]; then
-    grep -q "boot=$_BID stage=service info=finish" "$LOGDIR/boot_events.log" 2>/dev/null && _OKBOOT=1
+    grep -q "boot=$_BID stage=service info=finish boot_completed=1" "$LOGDIR/boot_events.log" 2>/dev/null && _OKBOOT=1
   fi
   if [ "$_OKBOOT" = 1 ]; then
     # 上次开机其实成功了，只是标记没来得及删：不是卡开机，别动用户的字体
     rm -f "$MODDIR/.booting"
   else
-    # 救援：撤掉所有字体文件，恢复成「无字体」。
-    # 注意：这里不依赖 payload.mode —— 那个文件可能缺失/为空/被截断，
-    # 一旦因此跳过删除，坏字体下次还会被管理器挂上去，而"要删哪些文件"的清单
-    # 又已经被清空，就再也救不回来了。所以两种落盘方式都删，删完才清空清单。
+    # 救援：把上次应用的字体文件移到同分区备份，而不是硬删。
+    # 模块仍回到「无字体」状态，但用户的字体和计划可以人工恢复。
+    _RESCUE_DIR="$STATEDIR/rescue"
+    rm -rf "$_RESCUE_DIR" 2>/dev/null
+    mkdir -p "$_RESCUE_DIR/files" "$_RESCUE_DIR/manager" "$_RESCUE_DIR/payload" 2>/dev/null
+    cp -f "$MODDIR/slots.applied" "$_RESCUE_DIR/slots.applied" 2>/dev/null
+    cp -f "$MODDIR/slots.map" "$_RESCUE_DIR/slots.map" 2>/dev/null
+    cp -f "$MODDIR/slots.boot.map" "$_RESCUE_DIR/slots.boot.map" 2>/dev/null
+    cp -f "$MODDIR/payload.mode" "$_RESCUE_DIR/payload.mode" 2>/dev/null
+    {
+      echo "boot=$_BID"
+      echo "time=$(date +%s 2>/dev/null)"
+      echo "reason=previous boot unfinished"
+    } > "$_RESCUE_DIR/info" 2>/dev/null
     if [ -f "$MODDIR/slots.applied" ]; then
       while IFS= read -r rel || [ -n "$rel" ]; do
         rel=$(printf '%s' "$rel" | tr -d '\r')
         case "$rel" in ""|/*|*..*) continue ;; esac
-        rm -f "$MODDIR/$rel" 2>/dev/null
+        _src="$MODDIR/$rel"
+        _dst="$_RESCUE_DIR/files/$rel"
+        if [ -e "$_src" ] || [ -L "$_src" ]; then
+          mkdir -p "${_dst%/*}" 2>/dev/null
+          mv -f "$_src" "$_dst" 2>/dev/null || {
+            cp -a "$_src" "$_dst" 2>/dev/null && rm -f "$_src" 2>/dev/null
+          }
+        fi
         if command -v mgr_path >/dev/null 2>&1; then
-          rm -f "$MODDIR/$(mgr_path "$rel")" 2>/dev/null
+          _mrel=$(mgr_path "$rel")
+          _msrc="$MODDIR/$_mrel"
+          _mdst="$_RESCUE_DIR/manager/$rel"
+          if [ -n "$_mrel" ] && { [ -e "$_msrc" ] || [ -L "$_msrc" ]; }; then
+            mkdir -p "${_mdst%/*}" 2>/dev/null
+            mv -f "$_msrc" "$_mdst" 2>/dev/null || {
+              cp -a "$_msrc" "$_mdst" 2>/dev/null && rm -f "$_msrc" 2>/dev/null
+            }
+          fi
         fi
       done < "$MODDIR/slots.applied"
     fi
-    rm -rf "$MODDIR/payload"
+    if [ -d "$MODDIR/payload" ]; then
+      rm -rf "$_RESCUE_DIR/payload" 2>/dev/null
+      mv "$MODDIR/payload" "$_RESCUE_DIR/payload" 2>/dev/null || {
+        cp -a "$MODDIR/payload" "$_RESCUE_DIR/payload" 2>/dev/null
+        rm -rf "$MODDIR/payload" 2>/dev/null
+      }
+    fi
     mkdir -p "$MODDIR/payload"
     : > "$MODDIR/slots.applied"
     : > "$MODDIR/slots.map"
@@ -144,7 +179,7 @@ if [ -f "$MODDIR/.booting" ] && [ "$_NO_RESCUE" != 1 ]; then
       fi
       beat post-fs-data "连续 ${_rn} 次开机失败，已自动停用本模块（写 disable），手机可正常开机"
     else
-      beat post-fs-data "开机未完成，已撤掉全部字体文件（第 ${_rn} 次）；再失败一次会自动停用本模块"
+      beat post-fs-data "开机未完成，已把字体移到救援备份（第 ${_rn} 次）；再失败一次会自动停用本模块"
     fi
     exit 0
   fi
@@ -220,4 +255,20 @@ payload_mount "$MODDIR" post-fs-data
 # ★ 2026-11-06：用 mount_mode（payload.mode 文件可能缺失/为空），并且任何 /data 槽位都补挂
 if [ -s "$MODDIR/slots.map" ] && [ "$(mount_mode 2>/dev/null)" = manager ]; then
   ( . "$MODDIR/mount.sh" 2>/dev/null; mount_data_slots_only ) >/dev/null 2>&1
+fi
+
+# Apply the WebUI master switch to the Native module before app processes start.
+# The mounted module is read-only at runtime, so this must run at boot.
+_NATIVE_CFG=/data/local/tmp/fontbridge_native.conf
+_NATIVE_ETC=/data/adb/modules/fontbridge_native/system/etc/fontbridge_native.conf
+if [ -f "$_NATIVE_CFG" ] && [ -d "${_NATIVE_ETC%/*}" ]; then
+  cp -f "$_NATIVE_CFG" "$_NATIVE_ETC" 2>/dev/null
+  chmod 644 "$_NATIVE_ETC" 2>/dev/null
+fi
+# Optional Native is normally embedded in the main module; mirror the same
+# config there too so app processes see webview/webview_packages immediately.
+_NATIVE_ETC_MAIN=/data/adb/modules/custom_font_switcher/system/etc/fontbridge_native.conf
+if [ -f "$_NATIVE_CFG" ] && [ -d "${_NATIVE_ETC_MAIN%/*}" ]; then
+  cp -f "$_NATIVE_CFG" "$_NATIVE_ETC_MAIN" 2>/dev/null
+  chmod 644 "$_NATIVE_ETC_MAIN" 2>/dev/null
 fi

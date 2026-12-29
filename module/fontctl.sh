@@ -736,6 +736,7 @@ ensure_clock_companion() {
   _total=$(grep -c . "$STATEDIR/clock.targets.$$" 2>/dev/null)
   case "${_total:-}" in ''|*[!0-9]*) _total=0 ;; esac
   _i=0
+  _failed=0
   [ -n "$_st" ] && printf 'stage=running 0/%s\n' "$_total" > "$_st" 2>/dev/null
   if [ ! -s "$STATEDIR/clock.targets.$$" ]; then
     echo "$(date '+%m-%d %H:%M:%S' 2>/dev/null) 没有检测到时钟字体 target" >> "$LOGDIR/clock.log" 2>/dev/null
@@ -758,20 +759,24 @@ ensure_clock_companion() {
     mode=auto
     apply_msg "生成时钟字体配套 $_i/$_total：${target##*/}…"
     _cf_out="$out.tmp.$$"
-    if command -v timeout >/dev/null 2>&1; then
-      _cf_cmd="timeout 180 sh \"$MODDIR/engine.sh\" run clockfit --font \"$_src\" --target \"$target\" --out \"$_cf_out\" --mode \"$mode\""
-    else
-      _cf_cmd="sh \"$MODDIR/engine.sh\" run clockfit --font \"$_src\" --target \"$target\" --out \"$_cf_out\" --mode \"$mode\""
-    fi
+    # No wall-clock timeout: a full clock generation can legitimately take
+    # longer on ROMs with many clock families. The JS polls process liveness
+    # and only reports failure when the generator has actually stopped.
+    _cf_cmd="sh \"$MODDIR/engine.sh\" run clockfit --font \"$_src\" --target \"$target\" --out \"$_cf_out\" --mode \"$mode\""
     _msg=$(eval "$_cf_cmd" 2>&1)
     if [ -s "$_cf_out" ]; then
       mv -f "$_cf_out" "$out" 2>/dev/null && _new=1 && chmod 644 "$out" 2>/dev/null
     else
       { echo "$(date '+%m-%d %H:%M:%S' 2>/dev/null) target=$target sel=$sel"; echo "$_msg" | tail -n 8; } >> "$LOGDIR/clock.log" 2>/dev/null
+      _failed=$((_failed + 1))
     fi
     rm -f "$_cf_out" 2>/dev/null
   done < "$STATEDIR/clock.targets.$$"
-  [ -n "$_st" ] && printf 'stage=done %s/%s\n' "$_i" "$_total" > "$_st" 2>/dev/null
+  if [ "$_failed" -gt 0 ] 2>/dev/null; then
+    [ -n "$_st" ] && printf 'stage=error %s/%s generated=0 failed=%s\n' "$_i" "$_total" "$_failed" > "$_st" 2>/dev/null
+  else
+    [ -n "$_st" ] && printf 'stage=done %s/%s\n' "$_i" "$_total" > "$_st" 2>/dev/null
+  fi
   [ -n "$_sig" ] && printf '%s\n' "$_sig" > "$_stamp" 2>/dev/null
   chmod 644 "$CLOCKDIR/$sel".clock.*.ttf 2>/dev/null
   rm -f "$STATEDIR/clock.targets.$$" 2>/dev/null
@@ -886,7 +891,7 @@ ensure_flyme_companion() {
   if [ -s "$out" ] && [ "$out" -nt "$LIB/$sel.ttf" ] 2>/dev/null; then
     return 0
   fi
-  if timeout 240 sh "$MODDIR/engine.sh" run staticize --font "$LIB/$sel.ttf" \
+  if sh "$MODDIR/engine.sh" run staticize --font "$LIB/$sel.ttf" \
        --target "$target" --out "$out.tmp.$$" --weight 400 >/dev/null 2>&1; then
     mv -f "$out.tmp.$$" "$out" 2>/dev/null || rm -f "$out.tmp.$$"
   fi
@@ -1278,7 +1283,9 @@ commit_payload() {
     rm -f "$MODDIR/skip_mount"
   else
     # 自带挂载开机时直接挂字体库里的文件，模块目录里不需要任何副本
-    touch "$MODDIR/skip_mount"
+    # Keep the root manager's system overlay enabled so the bundled Native
+    # marker/config and Zygisk module remain visible.
+    rm -f "$MODDIR/skip_mount"
   fi
   rm -rf "$stage" 2>/dev/null
 
@@ -3893,8 +3900,10 @@ case "${1:-}" in
     # 旧版会同时启动多个后台任务，重复生成同一批 target。
     _lock="$STATEDIR/clockgen.lock"
     if ! mkdir "$_lock" 2>/dev/null; then
-      # 超过 10 分钟的锁视为上一个进程异常退出。
-      if find "$_lock" -maxdepth 0 -mmin +10 >/dev/null 2>&1; then
+      # Only clear a stale lock when its owner process is actually gone.
+      # Never clear it while a long generation is still alive.
+      _oldpid=$(cat "$_lock/pid" 2>/dev/null | tr -d '\r\n ')
+      if [ -z "$_oldpid" ] || ! kill -0 "$_oldpid" 2>/dev/null; then
         rm -rf "$_lock" 2>/dev/null
         mkdir "$_lock" 2>/dev/null || { echo "OK:clock-gen-bg:busy"; exit 0; }
       else
@@ -3904,13 +3913,29 @@ case "${1:-}" in
     fi
     _st="$STATEDIR/clockgen.$_cs.state"
     printf 'stage=queued 0/0\n' > "$_st" 2>/dev/null
-    ( CLOCKGEN_STATE="$_st" sh "$MODDIR/fontctl.sh" clock-gen "$_cs" >/dev/null 2>&1; rmdir "$_lock" 2>/dev/null ) &
+    (
+      CLOCKGEN_STATE="$_st" sh "$MODDIR/fontctl.sh" clock-gen "$_cs" >/dev/null 2>&1
+      rm -f "$_lock/pid" 2>/dev/null
+      rmdir "$_lock" 2>/dev/null
+    ) &
+    printf '%s\n' "$!" > "$_lock/pid" 2>/dev/null
     echo "OK:clock-gen-bg:$_cs"
     ;;
   clock-gen-state)
     _cs=$(check_sel "${2:-}") || { echo "$_cs"; exit 1; }
     _cs=$(clock_font_of "$_cs")
     cat "$STATEDIR/clockgen.$_cs.state" 2>/dev/null || echo "stage=idle"
+    ;;
+  clock-gen-alive)
+    _cs=$(check_sel "${2:-}") || { echo "dead"; exit 0; }
+    _cs=$(clock_font_of "$_cs")
+    _lock="$STATEDIR/clockgen.lock"
+    _pid=$(cat "$_lock/pid" 2>/dev/null | tr -d '\r\n ')
+    if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
+      echo "alive $_pid"
+    else
+      echo "dead"
+    fi
     ;;
   clock-del)
     shift

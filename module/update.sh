@@ -3,9 +3,8 @@
 # 更新信息来自 module.prop 里的 updateJson（仓库里那份 UPDATE-<版本>.json），
 # Magisk / KernelSU / APatch 管理器也用同一个地址显示"有更新"。
 #
-# ★ 2026-10-12 定下的规矩：**只校验版本，不校验指纹。**
-#   新版比手上新就装；指纹只记进日志，不作为拒绝安装的理由
-#   （真正落地安装的是 Root 管理器，它自己会用账本里的 sha256 校验）。
+# 自用主模块只读取本 fork 的更新，并校验发布包摘要与版本。
+# Hook / Native / 字体工具箱各自的来源不由此脚本管理。
 #
 # 用法：
 #   sh update.sh check       输出 CUR_VER= CUR_CODE= NEW_VER= NEW_CODE= HAS= ERR=
@@ -86,31 +85,16 @@ jstr() { tr -d '\r\n' < "$2" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^
 jnum() { tr -d '\r\n' < "$2" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p"; }
 
 
-# ---------------------------------------------------------------------------
-# ★ 2026-10-16（A2）：多地址取更新信息，谁给的版本新就用谁
-#
-# 为什么必须这么干：module.prop 里的 updateJson 是**随模块发出去的** ——
-#   已经装了旧版的人，那份文件永远指着老地址。只改 module.prop 救不了他们。
-#   而且 jsDelivr 的 @main 别名缓存 purge 不掉：v1.2.5 发布 3 小时后
-#   它仍返回 v1.2.0，用户看到"已是最新"（真机实测，开发者手动 purge 才跳过去）。
-#
-# 顺序：先快后稳 ——
-#   ① module.prop 配的（v1.2.6 起 = 开发者 Worker，一改就生效）
-#   ② 开发者 Worker 固定地址（老 module.prop 没有这条，靠它兜底）
-#   ③ jsDelivr（老地址，缓存慢但一般能通）
-#   ④ raw.githubusercontent.com（最权威，国内常连不上，放最后）
-# 只要有一条返回了**更大的 versionCode**，就用它的整份数据。
-# ---------------------------------------------------------------------------
-UPD_WORKER="https://cfs-report.2188366745q.workers.dev"
-UPD_REPO="ayss2188/custom-font-switcher"          # 在 case 里按仓库替换
+# Release 附件优先；raw / CDN 也只读取本 fork，没有官方主模块兜底。
+UPD_REPO="Alex-wangwang/custom-font-switcher"
 
 _read_json() {   # $1=json 文件；把五个字段填进全局
   NEW_VER=$(jstr version "$1")
   NEW_CODE=$(jnum versionCode "$1")
   ZIP_URL=$(jstr zipUrl "$1")
   LOG_URL=$(jstr changelog "$1")
-  SHA=$(jstr sha256 "$1")
-  ALIYUN_ZIP_URL=$(jstr aliyunZipUrl "$1")
+  SHA=$(jstr sha256 "$1" | tr 'A-F' 'a-f')
+  ALIYUN_ZIP_URL=""
 }
 
 # 试一个地址：成功就写进 $2，并把字段填好
@@ -122,22 +106,25 @@ _try_update_url() {   # $1=url  $2=目标文件
   [ -s "$2" ] || return 1
   _read_json "$2"
   case "$NEW_CODE" in ''|*[!0-9]*) return 1 ;; esac
-  [ -n "$ZIP_URL" ] || return 1
+  [ "$NEW_CODE" -gt 0 ] 2>/dev/null || return 1
+  case "$NEW_VER" in v[0-9]*) ;; *) return 1 ;; esac
+  case "$NEW_VER" in *[!A-Za-z0-9._-]*) return 1 ;; esac
+  [ "$ZIP_URL" = "https://github.com/$UPD_REPO/releases/download/$NEW_VER/custom-font-switcher-$NEW_VER.zip" ] || return 1
+  case "$SHA" in ''|*[!0-9a-fA-F]*) return 1 ;; esac
+  [ "${#SHA}" = 64 ] || return 1
   _TRY_CODE="$NEW_CODE"
   return 0
 }
 
 load_json() {
-  local url base repo
+  local url base repo best_file
   url=$(prop updateJson)
-  case "$url" in
-    https://*) ;;
-    *) url="" ;;
-  esac
-  case "$url" in *ayss2188/custom-font-switcher*) url="" ;; esac
-
-  # 本模块的仓库名（用于 Worker 和 raw 两个地址）
   repo="$UPD_REPO"
+  case "$url" in
+    "https://github.com/$repo/releases/latest/download/manager-update.json") ;;
+    *) url="https://github.com/$repo/releases/latest/download/manager-update.json" ;;
+  esac
+  best_file="$TMP/best-update.$$"
 
   NEW_VER=""; NEW_CODE=""; ZIP_URL=""; LOG_URL=""; SHA=""; ALIYUN_ZIP_URL=""
   _BEST=""; _BEST_SRC=""
@@ -146,22 +133,15 @@ load_json() {
   _BUST=$(date +%s 2>/dev/null)
   case "${_BUST:-}" in ''|*[!0-9]*) _BUST=0 ;; esac
   for base in \
+      "$url" \
       "$([ -n "$repo" ] && printf 'https://raw.githubusercontent.com/%s/main/update.json?t=%s' "$repo" "$_BUST")" \
-      "$([ -n "$repo" ] && printf 'https://cdn.jsdelivr.net/gh/%s@main/update.json?t=%s' "$repo" "$_BUST")" \
-      "$([ -n "$repo" ] && printf '%s/update?repo=%s&t=%s' "$UPD_WORKER" "$repo" "$_BUST")" \
-      "${url:-}" ; do
+      "$([ -n "$repo" ] && printf 'https://cdn.jsdelivr.net/gh/%s@main/update.json?t=%s' "$repo" "$_BUST")" ; do
     [ -n "$base" ] || continue
     if _try_update_url "$base" "$TMP/update.json"; then
       if [ -z "$_BEST" ] || [ "$_TRY_CODE" -gt "$_BEST" ] 2>/dev/null; then
+        cp -f "$TMP/update.json" "$best_file" 2>/dev/null || continue
         _BEST="$_TRY_CODE"
         _BEST_SRC="$base"
-        # 把这份数据固化成"最终结果"（后面可能被更好的覆盖）
-        NEW_VER=$(jstr version "$TMP/update.json")
-        NEW_CODE=$(jnum versionCode "$TMP/update.json")
-        ZIP_URL=$(jstr zipUrl "$TMP/update.json")
-        LOG_URL=$(jstr changelog "$TMP/update.json")
-        SHA=$(jstr sha256 "$TMP/update.json")
-        ALIYUN_ZIP_URL=$(jstr aliyunZipUrl "$TMP/update.json")
       fi
       # ★ 2026-10-16：**够新就停**。
       #   每个不可达地址要等满 fetch 的超时（20 秒），而开发者自己的 Worker
@@ -178,10 +158,15 @@ load_json() {
   done
 
   if [ -z "$_BEST" ]; then
-    ERR="取不到更新信息（网络不可用，或几个地址都拿不到）"
+    rm -f "$best_file" 2>/dev/null
+    ERR="取不到自用分支的更新信息（网络不可用或尚未发布配套元数据）"
+    NEW_VER=""; ZIP_URL=""; LOG_URL=""; SHA=""
     NEW_CODE=""
     return 1
   fi
+  # 后续旧账本或无效响应不能覆盖已选中的完整数据。
+  _read_json "$best_file"
+  rm -f "$best_file" 2>/dev/null
   # 记一笔"最终用的是哪个渠道"，排查时有用（诊断报告会打印）
   printf '%s' "$_BEST_SRC" > "$TMP/update.src" 2>/dev/null
   return 0
@@ -357,31 +342,29 @@ case "${1:-check}" in
     fi
     prog verify 0 0 "正在校验刷机包"
 
-    # -------------------------------------------------------------------------
-    # 校验：**只看版本，不看指纹**（2026-10-12 按开发者决定）
-    #
-    # 为什么不再校验 sha256：v1.0.6 那次事故里**包从头到尾都是好的**，被拒是因为我们手上
-    #   那份账本来自 CDN 缓存、里面的 sha256 是上一版的 —— 等于我们自己拿旧指纹否掉了好包，
-    #   用户看到"sha256 不一致，已取消安装"，只会以为我们发的包坏了。
-    #   真正落地安装的是 Root 管理器自己（它会用账本里的 sha256 比对下载到的包），
-    #   开发者实测管理器里点更新直接就能刷进去 —— 所以这一层是多余的误伤点，去掉。
-    #
-    # 留下的两个检查都是版本层面的：
-    #   · 包里的模块 ID 必须还是我们这个模块
-    #   · 包里的版本必须比手上这个新（不让人被降级装回旧版）
-    # 指纹只记进日志，供排查用，不影响安装。
-    # -------------------------------------------------------------------------
+    # 核对同一份 fork Release 账本和 ZIP，拒绝残缺、错版本或缓存旧包。
     LOCAL=""
     [ -f "$ZIP" ] && command -v sha256sum >/dev/null 2>&1 && LOCAL=$(sha256sum "$ZIP" 2>/dev/null | cut -d' ' -f1 | tr -d '\r\n')
-    F_OUT=$(wc -c < "$ZIP" 2>/dev/null | tr -dc '0-9')
     if [ "$LOCAL" = "$SHA" ] && [ -n "$SHA" ]; then
       echo "指纹：与账本一致（$LOCAL）"
     else
-      echo "指纹：与账本不一致（账本=${SHA:-无} 实物=${LOCAL:-未知} 大小=${F_OUT:-?} 字节）—— 不拦截，由管理器在安装时校验"
+      prog error 0 0 "安装包校验失败，请重新检查更新或手动下载"
+      echo "ERROR:安装包 SHA-256 与自用分支账本不一致，已取消安装"
+      exit 1
     fi
     if command -v unzip >/dev/null 2>&1; then
       NID=$(unzip -p "$ZIP" module.prop 2>/dev/null | sed -n 's/^id=//p' | head -n1 | tr -d '\r')
-      [ -z "$NID" ] || [ "$NID" = "$(prop id)" ] || { rm -f "$ZIP"; prog error 0 0 "模块 ID 不一致"; echo "ERROR:刷机包的模块 ID 不一致（$NID），已取消安装"; exit 1; }
+      NVER=$(unzip -p "$ZIP" module.prop 2>/dev/null | sed -n 's/^version=//p' | head -n1 | tr -d '\r')
+      NCODE=$(unzip -p "$ZIP" module.prop 2>/dev/null | sed -n 's/^versionCode=//p' | head -n1 | tr -d '\r')
+      if [ "$NID" != "$(prop id)" ] || [ "$NVER" != "$NEW_VER" ] || [ "$NCODE" != "$NEW_CODE" ]; then
+        prog error 0 0 "安装包模块或版本与更新信息不一致"
+        echo "ERROR:安装包模块或版本不一致，已取消安装"
+        exit 1
+      fi
+    else
+      prog error 0 0 "缺少 unzip，无法核对安装包"
+      echo "ERROR:缺少 unzip，请在 Root 管理器中手动安装"
+      exit 1
     fi
 
     # -------------------------------------------------------------------------

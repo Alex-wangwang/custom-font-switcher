@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   mirror:
+    # The personal fork does not use the original author's mirror.
+    if: github.repository == 'Alex-wangwang/custom-font-switcher' && vars.CFS_ENABLE_ALIYUN_MIRROR == 'true'
     runs-on: ubuntu-latest
     env:
       OSS_BUCKET: ${{ secrets.ALIYUN_OSS_BUCKET }}

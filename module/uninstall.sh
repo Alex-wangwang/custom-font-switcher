@@ -35,6 +35,16 @@ _uninstall_hook_apk() {
 }
 _uninstall_hook_apk >/dev/null 2>&1 &
 
+# Main module uninstall also removes the optional Native Zygisk component and
+# all of its runtime/config files; Hook APK removal is already queued above.
+rm -rf /data/adb/modules/fontbridge_native /data/adb/modules_update/fontbridge_native 2>/dev/null
+rm -f /data/local/tmp/fontbridge_native.conf /data/local/tmp/fontbridge-native-state.txt \
+      /data/local/tmp/fontbridge-env-state.txt /data/local/tmp/fontbridge-hook-state.txt \
+      /data/local/tmp/cdp.pid /data/local/tmp/cdp.log /data/local/tmp/cdpd.dex \
+      /data/local/tmp/fontbridge-native-picked-*.zip /data/local/tmp/fontbridge-picked-*.zip 2>/dev/null
+# WebUI application-icon cache (rebuilt on next install/boot).
+rm -rf "$LIBROOT/adapt/icons" 2>/dev/null
+
 [ -f "$MODDIR/gms_seal.sh" ] && sh "$MODDIR/gms_seal.sh" off >/dev/null 2>&1
 [ -f "$MODDIR/gms_cache.sh" ] && sh "$MODDIR/gms_cache.sh" off >/dev/null 2>&1
 rm -f "$STATEDIR/gms_cache_on" "$STATEDIR/gms_seal_on" 2>/dev/null

@@ -6,7 +6,6 @@ MODDIR="${MODDIR:-$(cd "$(dirname "$0")" 2>/dev/null && pwd)}"
 LIBROOT="${LIBROOT:-/data/adb/custom_font_lib}"
 PKG="com.fontswitcher.fontbridge"
 LSP_PKG="org.lsposed.manager"
-APK="$MODDIR/fontbridge/fontbridge-v1.0.apk"
 
 # LSPosed 的 manager 包名在不同分支/地区版本可能不同。
 # 旧逻辑只看 org.lsposed.manager，会把已装 LSPosed 的机器误判成未安装。
@@ -31,52 +30,36 @@ is_installed() {
 do_status() {
   _inst=0; is_installed && _inst=1
   _lsp=0; lsp_installed && _lsp=1
-  _apk=0; [ -f "$APK" ] && _apk=1
+  _apk=0
   _ver=""
   [ "$_inst" = 1 ] && _ver="$(apk_version)"
+  # latest 只能来自真正的在线更新检查；不能把内置 APK 当成“已发布最新版”。
   _latest=""
-  if [ -f "$MODDIR/fontbridge/HOOK-META.json" ]; then
-    _latest=$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$MODDIR/fontbridge/HOOK-META.json" | head -n1)
-  elif [ "$_apk" = 1 ]; then
-    _latest=$(unzip -p "$APK" META-INF/xposed/module.prop 2>/dev/null | sed -n 's/^version=//p' | head -n1)
-  fi
   printf 'installed=%s\nversion=%s\nlatest=%s\nlsposed=%s\napk=%s\n' \
     "$_inst" "$_ver" "$_latest" "$_lsp" "$_apk"
 }
 
 do_install() {
-  if [ ! -f "$APK" ]; then
-    echo "ERROR：模块里没有 FontBridge APK"
-    return 1
-  fi
-  if [ -n "$(pm path "$PKG" 2>/dev/null)" ]; then
-    echo "正在更新 FontBridge..."
-  else
-    echo "正在安装 FontBridge..."
-  fi
-  _out=$(pm install -r "$APK" 2>&1)
-  _rc=$?
-  printf '%s\n' "$_out"
-  if [ "$_rc" != 0 ]; then
-    case "$_out" in
-      *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*signatures*)
-        echo "提示：旧版签名不一致。先在设置里卸载旧 FontBridge，再点安装。" ;;
-      *INSTALL_FAILED_VERSION_DOWNGRADE*)
-        echo "提示：已安装版本更高，跳过降级。" ;;
-    esac
-    return "$_rc"
-  fi
-  echo "OK：FontBridge 已安装/更新"
-  return 0
+  echo "ERROR：模块不内置 FontBridge APK，请选择本地 ZIP 或线上 ZIP 安装"
+  return 1
 }
 
 do_install_zip() {
   _zip="$1"
   case "$_zip" in *.zip|*.ZIP) ;; *) echo "ERROR：请选择 FontBridge 安装包 zip"; return 1 ;; esac
   [ -f "$_zip" ] || { echo "ERROR：找不到安装包"; return 1; }
+  _clean="/data/local/tmp/fontbridge-verified.$$.zip"
+  _vout=$(sh "$MODDIR/bin/pkgfile.sh" "$_zip" "$_clean" 2>&1)
+  _vrc=$?
+  if [ "$_vrc" != 0 ] || [ "$_vout" != "OK:zip-signature" ]; then
+    rm -f "$_clean"
+    echo "ERROR：安装包密钥校验失败：$_vout"
+    return 1
+  fi
   _tmp="/data/local/tmp/fontbridge-unzip.$$"
   rm -rf "$_tmp"; mkdir -p "$_tmp"
-  unzip -oq "$_zip" -d "$_tmp" 2>/dev/null || { rm -rf "$_tmp"; echo "ERROR：解压失败"; return 1; }
+  unzip -oq "$_clean" -d "$_tmp" 2>/dev/null || { rm -rf "$_tmp" "$_clean"; echo "ERROR：解压失败"; return 1; }
+  rm -f "$_clean"
   _apk=$(find "$_tmp" -type f -iname '*.apk' | head -n1)
   if [ -z "$_apk" ]; then rm -rf "$_tmp"; echo "ERROR：安装包里没有 APK"; return 1; fi
   _out=$(pm install -r "$_apk" 2>&1)
@@ -108,14 +91,8 @@ do_changelog() {
 }
 
 do_install_file() {
-  _f="$1"
-  case "$_f" in *.apk|*.APK) ;; *) echo "ERROR：请选择 APK 文件"; return 1 ;; esac
-  [ -f "$_f" ] || { echo "ERROR：找不到文件"; return 1; }
-  _out=$(pm install -r "$_f" 2>&1)
-  _rc=$?
-  printf '%s\n' "$_out"
-  [ "$_rc" = 0 ] && echo "OK：FontBridge 已安装/更新"
-  return "$_rc"
+  echo "ERROR：不再支持 APK 直接安装，请选择 FontBridge ZIP"
+  return 1
 }
 
 do_uninstall() {
@@ -131,21 +108,9 @@ do_uninstall() {
 
 do_check() {
   _inst=0; is_installed && _inst=1
-  _bundled=""
-  if [ -f "$MODDIR/fontbridge/HOOK-META.json" ]; then
-    _bundled=$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$MODDIR/fontbridge/HOOK-META.json" | head -n1)
-  elif [ -f "$APK" ]; then
-    _bundled=$(unzip -p "$APK" META-INF/xposed/module.prop 2>/dev/null | sed -n 's/^version=//p' | head -n1)
-  fi
   _cur=""; [ "$_inst" = 1 ] && _cur=$(apk_version)
-  printf 'installed=%s\ncurrent=%s\nbundled=%s\n' "$_inst" "$_cur" "$_bundled"
-  if [ "$_inst" = 1 ] && [ -n "$_bundled" ] && [ "$_cur" = "$_bundled" ]; then
-    echo "OK：已是模块内置版本 v$_cur"
-  elif [ -n "$_bundled" ]; then
-    echo "提示：模块内置 v$_bundled，可点安装 / 更新"
-  else
-    echo "模块内没有安装包"
-  fi
+  printf 'installed=%s\ncurrent=%s\nbundled=\n' "$_inst" "$_cur"
+  echo "模块不内置 Hook 安装包，只能通过本地 ZIP / 线上 ZIP 安装"
 }
 
 lsp_manager_pkg() {
@@ -395,7 +360,7 @@ case "${1:-status}" in
   lsp-status) lsp_status ;;
   open) do_open ;;
   apk-version)
-    [ -f "$APK" ] && (unzip -p "$APK" META-INF/xposed/module.prop 2>/dev/null | sed -n 's/^version=//p' | head -n1)
+    echo ""
     ;;
-  *) echo "用法: sh fontbridge.sh status|install|open|apk-version"; exit 2 ;;
+  *) echo "用法: sh fontbridge.sh status|install-zip|install-url|open"; exit 2 ;;
 esac

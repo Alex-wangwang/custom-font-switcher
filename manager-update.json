@@ -1,8 +1,8 @@
 {
-  "version": "v1.6.6",
-  "versionCode": 160600,
-  "zipUrl": "https://cfs-downloads-q2188366745.oss-cn-hangzhou.aliyuncs.com/module/custom-font-switcher-v1.6.6.zip",
-  "changelog": "https://cfs-downloads-q2188366745.oss-cn-hangzhou.aliyuncs.com/CHANGELOG.md",
-  "sha256": "ffebe97864448a09048c5db9b25a47aaef3dcb4e3bcd1f06544b281cb6707767",
-  "size": 1037231
+  "version": "v1.6.5.3",
+  "versionCode": 160503,
+  "zipUrl": "https://github.com/Alex-wangwang/custom-font-switcher/releases/download/v1.6.5.3/custom-font-switcher-v1.6.5.3.zip",
+  "changelog": "https://raw.githubusercontent.com/Alex-wangwang/custom-font-switcher/fix/hyperos-clock-metrics/CHANGELOG.md",
+  "sha256": "8d342bf83d1d434966339faca3f00aacd954354a2f3cb5dba3d5c4d67e72dcaf",
+  "size": 1008405
 }

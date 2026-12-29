@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # 诊断脚本构建戳（报告头部会写出来，便于分辨装的是哪一版）
-DIAG_BUILD="2026-11-27.1"
+DIAG_BUILD="2026-12-27.1"
 # diag.sh - 一键体检
 #
 # 目的：把「重启了也不生效 / 字体没变化」的可能原因一次跑完，并给出大白话结论。
@@ -3897,7 +3897,7 @@ slots_map_path() {
 
 report_full() {
   echo "== 自定义字体切换模块 · 一键体检报告 =="
-  echo "诊断脚本构建: ${DIAG_BUILD:-?}   节数: 0-18（含 12~18 为新增）"
+echo "诊断脚本构建: ${DIAG_BUILD:-?}   节数: 0~24（含 12~18、24 为新增）"
   collect_once
   conclusion
   # ★ 逐节执行并记录耗时（用数据回答"报告慢在哪"，而不是靠猜）
@@ -4311,7 +4311,7 @@ kit_report() {
   fi
   TIMING_LIST=""
   _KR_T0=$(now_s)
-  { echo "诊断脚本构建: ${DIAG_BUILD:-?}   小节: 0~18"; } >> "$tmpf" 2>&1
+{ echo "诊断脚本构建: ${DIAG_BUILD:-?}   小节: 0~24"; } >> "$tmpf" 2>&1
   [ "$BG_STATE" = 1 ] && : > "$STATEDIR/diag.timing" 2>/dev/null
   # ★ 1.0.9：阶段从 6 步改成 7 步，把"写报告文件"单独作为最后一步。
   #   以前"6/6 打包哈希清单"是最重的一步（要算全量指纹），而报告正文打印和写盘
@@ -4739,6 +4739,94 @@ kit_report() {
     echo "    （slots.map 为空）"
   fi
   hr
+
+  echo
+  echo "【19】插件状态与日志（插件：Hook / Zygisk Native）"
+  hr
+  echo "  说明：以下属于插件/配套组件，不是主模块字体本体；时钟生成问题优先看 clock.log 和 clockgen.*.state。"
+  echo
+  echo "  ── Hook 插件状态（/data/local/tmp/fontbridge-hook-state.txt）──"
+  if [ -s /data/local/tmp/fontbridge-hook-state.txt ]; then
+    sed 's/^/    /' /data/local/tmp/fontbridge-hook-state.txt 2>/dev/null | head -n 120
+  else
+    echo "    （文件不存在；Hook 可能未安装或未写入快照）"
+  fi
+  echo
+  echo "  ── Native 插件状态（state / env / marker）──"
+  for _pf19 in /data/local/tmp/fontbridge-native-state.txt /data/local/tmp/fontbridge-env-state.txt /system/etc/fontbridge_native.version; do
+    if [ -s "$_pf19" ]; then
+      echo "    [$_pf19]"
+      sed 's/^/    /' "$_pf19" 2>/dev/null | head -n 120
+    else
+      echo "    [$_pf19] （不存在）"
+    fi
+  done
+  echo
+  echo "  ── Native 运行配置摘要（插件）──"
+  for _cf19 in /data/local/tmp/fontbridge_native.conf /system/etc/fontbridge_native.conf; do
+    if [ -s "$_cf19" ]; then
+      echo "    [$_cf19]"
+      sed 's/^/    /' "$_cf19" 2>/dev/null | head -n 80
+    else
+      echo "    [$_cf19] （不存在）"
+    fi
+  done
+  echo
+  echo "  ── 时钟生成任务状态（state/clockgen.*.state）──"
+  _cg19=$(find "$STATEDIR" -maxdepth 1 -name 'clockgen.*.state' 2>/dev/null | head -n 20)
+  if [ -n "$_cg19" ]; then
+    printf '%s\n' "$_cg19" | while IFS= read -r _f19; do
+      echo "    [$_f19]"
+      sed 's/^/    /' "$_f19" 2>/dev/null | head -n 40
+    done
+  else
+    echo "    （没有时钟生成任务状态）"
+  fi
+  echo
+  echo "  ── CDP 插件日志（/data/local/tmp/cdp.log）──"
+  if [ -s /data/local/tmp/cdp.log ]; then
+    tail -n 120 /data/local/tmp/cdp.log 2>/dev/null | sed 's/^/    /'
+  else
+    echo "    （不存在或为空）"
+  fi
+  echo
+  echo "  ── /data/adb/custom_font_lib/state/logs 分类日志（${LOGDIR:-?}）──"
+  _ll19=0
+  for _lf19 in "$LOGDIR"/*; do
+    [ -f "$_lf19" ] || continue
+    _ll19=$((_ll19 + 1))
+    _sz19=$(wc -c < "$_lf19" 2>/dev/null | tr -d ' ')
+    echo "    ### $(basename "$_lf19")  size=${_sz19:-0} bytes"
+    if [ "${_sz19:-0}" -gt 65536 ] 2>/dev/null; then
+      tail -n 300 "$_lf19" 2>/dev/null | sed 's/^/    /'
+      echo "    （日志较大，上面显示最后 300 行；完整文件：$_lf19）"
+    else
+      sed 's/^/    /' "$_lf19" 2>/dev/null
+    fi
+  done
+  [ "$_ll19" = 0 ] && echo "    （logs 目录不存在或为空）"
+
+  echo
+  echo "  ── 开机救援 / 启动时间线 ──"
+  echo "  booting: $([ -f "$MODDIR/.booting" ] && tr -d '[:space:]' < "$MODDIR/.booting" || echo 无)"
+  echo "  rescued: $([ -f "$MODDIR/rescued" ] && echo 有 || echo 无)"
+  echo "  rescue_count: $(tr -d '[:space:]' < "$STATEDIR/rescue_count" 2>/dev/null || echo 0)"
+  echo "  rescue_stopped: $([ -s "$STATEDIR/rescue_stopped" ] && echo 有 || echo 无)"
+  echo "  disable: $([ -f "$MODDIR/disable" ] && echo 有 || echo 无)  remove: $([ -f "$MODDIR/remove" ] && echo 有 || echo 无)  update: $([ -f "$MODDIR/update" ] && echo 有 || echo 无)"
+  echo "  active_font: $(tr -d '[:space:]' < "$MODDIR/active_font" 2>/dev/null || echo 无)  pending_font: $(tr -d '[:space:]' < "$MODDIR/pending_font" 2>/dev/null || echo 无)"
+  echo "  last_selection: $(tr -d '[:space:]' < "$STATEDIR/last_selection" 2>/dev/null || echo 无)  last_good: $(tr -d '[:space:]' < "$STATEDIR/last_good" 2>/dev/null || echo 无)"
+  if [ -d "$STATEDIR/rescue" ]; then
+    echo "  rescue 备份目录: $STATEDIR/rescue"
+    [ -f "$STATEDIR/rescue/info" ] && sed 's/^/    /' "$STATEDIR/rescue/info" 2>/dev/null
+    echo "  备份文件数: $(find "$STATEDIR/rescue" -type f 2>/dev/null | wc -l | tr -d ' ')"
+    find "$STATEDIR/rescue" -maxdepth 2 -type f 2>/dev/null | head -n 40 | sed 's/^/    /'
+  else
+    echo "  rescue 备份目录: 无"
+  fi
+  echo "  boot_events 关键行（末 80 行）:"
+  grep -E 'stage=|finish|timeout|rescue' "$LOGDIR/boot_events.log" 2>/dev/null | tail -n 80 | sed 's/^/    /'
+  echo "  logcat（FontBridgeNative / WebView / XWeb / LSPosed / Zygisk，末 200 行）:"
+  timeout 8 logcat -d -t 1500 -v brief 2>/dev/null | grep -iE 'FontBridgeNative|XWeb|WebView|LSPosed|Zygisk' | tail -n 200 | sed 's/^/    /'
 
   } >> "$tmpf" 2>&1
   printf '== 报告结束 ==\n' >> "$tmpf"

@@ -91,7 +91,11 @@ done
 shutting_down && exit 0
 
 rm -f "$MODDIR/mount_missed"
-[ "$(getprop sys.boot_completed)" = "1" ] && rm -f "$MODDIR/.booting"
+_BOOT_DONE=0
+[ "$(getprop sys.boot_completed)" = "1" ] && {
+  _BOOT_DONE=1
+  rm -f "$MODDIR/.booting"
+}
 # ★ 2026-11-01：**开机标记**（内容 = 本次 boot_id，mtime = 开机完成时刻）——
 #   quick/status 用它和 slots.map 的 mtime 比对，判定"计划是否比本次开机新"：
 #   新 = 用户刷入后改了开关/换了字体但还没重启 → 界面挂持久横幅「重启后生效」；
@@ -170,7 +174,10 @@ if [ -s "$STATEDIR/clock.pending" ]; then
 fi
 # 开机真的完成了 -> 把"连续失败"计数清零：说明这个字体在这台机器上是能用的。
 # （计数只在 post-fs-data 的救援分支里加，两次就会写 disable 停用模块，宁可保守。）
-[ "$(getprop sys.boot_completed)" = "1" ] && rm -f "$STATEDIR/rescue_count" 2>/dev/null
+_ACTIVE_NOW=$(tr -d '[:space:]' 2>/dev/null < "$MODDIR/active_font")
+if [ "$_BOOT_DONE" = 1 ] && [ -n "$_ACTIVE_NOW" ] && [ "$_ACTIVE_NOW" != none ]; then
+  rm -f "$STATEDIR/rescue_count" 2>/dev/null
+fi
 
 # 开机后按缓存策略清理一次：先 touch 当前在用的文件（让“最近使用”有依据），
 # 再按 recent/none 删除旧 TTC / 旧时钟配套。used 同时参考本次开机快照。
@@ -419,7 +426,11 @@ if [ -f "$MODDIR/fontctl.sh" ]; then
 fi
 MISSED=0
 [ -f "$MODDIR/mount_missed" ] && MISSED=1
-beat service "finish active=$(tr -d '[:space:]' 2>/dev/null < "$MODDIR/active_font") missed=$MISSED"
+if [ "$_BOOT_DONE" = 1 ]; then
+  beat service "finish boot_completed=1 active=$(tr -d '[:space:]' 2>/dev/null < "$MODDIR/active_font") missed=$MISSED"
+else
+  beat service "timeout boot_completed=0 active=$(tr -d '[:space:]' 2>/dev/null < "$MODDIR/active_font") missed=$MISSED"
+fi
 
 # ---------------------------------------------------------------------------
 # 热重启看门狗（2026-10-21，安全版）
@@ -583,4 +594,108 @@ _ota_guard() {
 # ★ 2026-11-06：service 阶段再补挂一次 /data 主题字体（防止 post-fs-data 时计划还没就绪）
 if [ -s "$MODDIR/slots.map" ] && [ "$(mount_mode 2>/dev/null)" = manager ]; then
   ( . "$MODDIR/mount.sh" 2>/dev/null; mount_data_slots_only ) >/dev/null 2>&1 &
+fi
+
+
+# Authoritative Native install state (written by the verifier installer and
+# refreshed at boot). This is install state, not a shell-status snapshot.
+_NATIVE=/data/adb/modules/fontbridge_native
+_NATIVE_STATE="/data/local/tmp/fontbridge-native-state.txt"
+_NATIVE_EMBEDDED=0
+[ -f "$MODDIR/zygisk/arm64-v8a.so" ] && [ -f "$MODDIR/native.prop" ] && _NATIVE_EMBEDDED=1
+if [ "$_NATIVE_EMBEDDED" = 1 ]; then
+  _nv=$(sed -n 's/^version=//p' "$MODDIR/native.prop" 2>/dev/null | head -n1 | tr -d '\r')
+  {
+    echo "installed=1"
+    echo "embedded=1"
+    echo "version=${_nv:-1.0}"
+    echo "abi=arm64 armv7"
+  } > "$_NATIVE_STATE" 2>/dev/null
+elif [ -d "$_NATIVE" ]; then
+  _nv=$(sed -n 's/^version=//p' "$_NATIVE/native.prop" 2>/dev/null | head -n1 | tr -d '\r')
+  {
+    echo "installed=1"
+    echo "version=${_nv:-1.0.0}"
+    echo "abi=arm64 armv7"
+    [ -d /data/adb/modules_update/fontbridge_native ] && echo "pending=1"
+    [ -f "$_NATIVE/remove" ] && echo "pending=1"
+  } > "$_NATIVE_STATE" 2>/dev/null
+else
+  echo "installed=0" > "$_NATIVE_STATE" 2>/dev/null
+fi
+chmod 644 "$_NATIVE_STATE" 2>/dev/null
+
+
+# Rebuild the local PNG icon cache once at boot so both the adapt list and the
+# WebView manager load icons from webroot/icons (symlinked to the writable lib).
+[ -f "$MODDIR/adapt.sh" ] && ( sh "$MODDIR/adapt.sh" icons-rebuild >/dev/null 2>&1 & )
+
+# Controller scripts must be readable/executable from the WebUI shell even when
+# the mounted module directory is read-only or mode-stripped by the installer.
+for _s in fontbridge_native_ctl.sh fontbridge_native_install.sh; do
+  if [ -f "$MODDIR/$_s" ]; then
+    cp -f "$MODDIR/$_s" "/data/local/tmp/$_s" 2>/dev/null
+    chmod 755 "/data/local/tmp/$_s" 2>/dev/null
+  fi
+done
+
+# The Zygisk Native component is bundled in this module. Start its config/CDP/
+# Firefox service from the main module directory so no separate KSU module is shown.
+if [ -f "$MODDIR/native-service.sh" ]; then
+  ( sh "$MODDIR/native-service.sh" >/dev/null 2>&1 & )
+fi
+
+# WebView/CDP global env status: root manager + Zygisk Next injection state.
+_ENV_STATE=/data/local/tmp/fontbridge-env-state.txt
+_KSUD=/data/adb/ksu/bin/ksud
+[ -x "$_KSUD" ] || _KSUD=/system/bin/ksud
+_KSU=0; _MAGISK=0
+[ -d /data/adb/ksu ] && _KSU=1
+[ -x /data/adb/magisk/magisk ] && _MAGISK=1
+_ZY=0; _ZOK=0
+if [ -d /data/adb/modules/zygisksu ] && [ ! -f /data/adb/modules/zygisksu/disable ] && [ ! -f /data/adb/modules/zygisksu/remove ]; then
+  _ZY=1
+  if [ -x "$_KSUD" ]; then
+    _ml=$("$_KSUD" module list 2>/dev/null)
+    if echo "$_ml" | grep -q '"id"[[:space:]]*:[[:space:]]*"zygisksu"'; then
+      echo "$_ml" | grep -q 'zygote' && echo "$_ml" | grep -q '✅' && _ZOK=1
+    fi
+  else
+    # On Magisk, Zygisk Next reports its injection state in module.prop.
+    # Do not require ksud (which does not exist under Magisk).
+    _zdesc=$(sed -n 's/^description=//p' /data/adb/modules/zygisksu/module.prop 2>/dev/null | head -n1)
+    case "$_zdesc" in
+      *zygote*|*注入*|*injected*) _ZOK=1 ;;
+    esac
+  fi
+fi
+# Magisk built-in Zygisk publishes this native bridge property.
+if [ "$(getprop ro.dalvik.vm.native.bridge 2>/dev/null)" = "libzygisk.so" ]; then
+  _ZY=1
+  _ZOK=1
+fi
+_N=/data/adb/modules/fontbridge_native
+_NI=0; _NV=""
+if [ "$_NATIVE_EMBEDDED" = 1 ]; then
+  _NI=1
+  _NV=$(sed -n 's/^version=//p' "$MODDIR/native.prop" 2>/dev/null | head -n1 | tr -d '\r')
+elif [ -d "$_N" ] && [ ! -f "$_N/remove" ]; then
+  _NI=1
+  _NV=$(sed -n 's/^version=//p' "$_N/native.prop" 2>/dev/null | head -n1 | tr -d '\r')
+fi
+{
+  echo "ksu=$_KSU"
+  echo "magisk=$_MAGISK"
+  echo "zygisk=$_ZY"
+  echo "zygisk_ok=$_ZOK"
+  echo "native_installed=$_NI"
+  echo "native_version=$_NV"
+} > "$_ENV_STATE" 2>/dev/null
+chmod 644 "$_ENV_STATE" 2>/dev/null
+
+# Fast Hook status snapshot for the WebUI. The live check uses app_process and
+# is slow; service writes a boot snapshot once, and the UI refreshes it after
+# install/uninstall operations.
+if [ -f "$MODDIR/fontbridge.sh" ]; then
+  ( sh "$MODDIR/fontbridge.sh" info > /data/local/tmp/fontbridge-hook-state.txt 2>/dev/null ) &
 fi

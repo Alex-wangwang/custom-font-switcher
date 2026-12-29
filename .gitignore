@@ -4,3 +4,6 @@ dist/
 *.ttc
 .DS_Store
 Thumbs.db
+.analysis/
+__pycache__/
+*.pyc

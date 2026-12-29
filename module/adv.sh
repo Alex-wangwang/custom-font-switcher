@@ -331,26 +331,21 @@ _umount_fix() {
   echo
   case "$_mgr" in
     ksu)
-      f=/data/adb/ksu/.feature_config
-      echo "配置文件：$f"
-      if [ -f "$f" ]; then
-        echo "--- 修改前 ---"
-        grep -n 'kernel_umount' "$f" 2>/dev/null || echo "（没有 kernel_umount 这一行 = 当前隐藏模块，普通 App 看不到字体）"
+      # .feature_config is a binary KernelSU file; use the official module
+      # config API instead of editing it as text.
+      _ksud=/data/adb/ksu/bin/ksud
+      if [ -x "$_ksud" ]; then
+        KSU_MODULE="${MODDIR##*/}" "$_ksud" module config set manage.kernel_umount false 2>&1
+        _v=$(KSU_MODULE="${MODDIR##*/}" "$_ksud" module config get manage.kernel_umount 2>/dev/null | tr -d '\r\n ')
+        if [ "$_v" = "false" ] || [ "$_v" = "0" ]; then
+          echo "OK:kernel_umount=0"
+          echo "已关闭 KernelSU 默认卸载模块。重启后普通 App 也能看到字体。"
+        else
+          echo "ERROR:KernelSU 模块配置写入失败"
+        fi
       else
-        echo "（文件不存在，将新建）"
+        echo "ERROR:找不到 ksud"
       fi
-      bak="$f.bak.$(date +%Y%m%d%H%M%S 2>/dev/null)"
-      [ -f "$f" ] && cp -f "$f" "$bak" 2>/dev/null && echo "已备份：$bak"
-      if [ -f "$f" ] && grep -q '^kernel_umount=' "$f" 2>/dev/null; then
-        sed -i 's/^kernel_umount=.*/kernel_umount=0/' "$f" 2>/dev/null
-      else
-        printf 'kernel_umount=0\n' >> "$f" 2>/dev/null
-      fi
-      echo "--- 修改后 ---"
-      grep -n 'kernel_umount' "$f" 2>/dev/null
-      echo
-      echo "✅ 已写入 kernel_umount=0。重启后「普通 App 也能看到字体」。"
-      echo "   想恢复原样：把上面那个 .bak 文件覆盖回去，然后重启。"
       ;;
     apatch)
       echo "检测到 APatch："
@@ -366,6 +361,43 @@ _umount_fix() {
       echo "如果管理器里有「默认卸载模块 / 排除修改 / 遵守排除列表」之类的开关，关掉再重启。"
       ;;
   esac
+}
+
+# Return the current root-manager default-module-unmount state for the WebUI.
+# KernelSU defaults kernel_umount=true when the key is absent.
+_umount_state() {
+  if [ -d /data/adb/ksu ]; then
+    _ksud=/data/adb/ksu/bin/ksud
+    _v=$(KSU_MODULE="${MODDIR##*/}" "$_ksud" module config get manage.kernel_umount 2>/dev/null | tr -d '\r\n ')
+    case "$_v" in
+      false|0) echo off; return 0 ;;
+    esac
+    # KernelSU stores the global feature switch in a small binary
+    # .feature_config: 3 u32 header, then (id u32, value_lo u32, value_hi u32)
+    # entries. Feature id 1 is kernel_umount; 0 means the user turned it off.
+    _f=/data/adb/ksu/.feature_config
+    if [ -f "$_f" ]; then
+      _bin=$(od -An -tu4 -v "$_f" 2>/dev/null | awk '
+        { for (i = 1; i <= NF; i++) w[++n] = $i }
+        END {
+          cnt = w[3] + 0; pos = 4; out = "on";
+          for (e = 0; e < cnt; e++) {
+            id = w[pos] + 0; lo = w[pos + 1] + 0; hi = w[pos + 2] + 0;
+            if (id == 1) out = (lo == 0 && hi == 0) ? "off" : "on";
+            pos += 3;
+          }
+          print out;
+        }')
+      case "$_bin" in off|on) echo "$_bin"; return 0 ;; esac
+    fi
+    echo on
+  elif [ -d /data/adb/ap ]; then
+    echo apatch
+  elif [ -d /data/adb/magisk ]; then
+    echo magisk
+  else
+    echo unknown
+  fi
 }
 
 
@@ -485,6 +517,7 @@ _otareport() {
 
 case "${1:-}" in
   kernelumount) _umount_fix ;;
+  kernelumount-state) _umount_state ;;
   fontbackup)   _fontbackup ;;
   fontrestore)  _fontrestore "${2:-1}" ;;
   backuplist)   _fontbackuplist ;;

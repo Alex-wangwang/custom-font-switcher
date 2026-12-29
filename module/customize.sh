@@ -8,6 +8,36 @@ LIBROOT="${LIBROOT:-/data/adb/custom_font_lib}"
 LIB="$LIBROOT/fonts"
 MODDIR="$MODPATH"
 export MODDIR
+# Native / Hook must be installed from the UI (local ZIP or online ZIP).
+# The release package intentionally does not embed Hook APK or Zygisk files.
+# Preserve an already-installed Native component across main-module updates.
+_OLD_MAIN=/data/adb/modules/custom_font_switcher
+if [ -f "$_OLD_MAIN/native.prop" ] && [ -f "$_OLD_MAIN/zygisk/arm64-v8a.so" ]; then
+  mkdir -p "$MODPATH/zygisk" "$MODPATH/bin" "$MODPATH/system/etc" 2>/dev/null
+  cp -f "$_OLD_MAIN/native.prop" "$MODPATH/native.prop" 2>/dev/null
+  cp -f "$_OLD_MAIN/zygisk/arm64-v8a.so" "$MODPATH/zygisk/arm64-v8a.so" 2>/dev/null
+  cp -f "$_OLD_MAIN/zygisk/armeabi-v7a.so" "$MODPATH/zygisk/armeabi-v7a.so" 2>/dev/null
+  cp -f "$_OLD_MAIN/native-service.sh" "$MODPATH/native-service.sh" 2>/dev/null
+  cp -f "$_OLD_MAIN/bin/cdpd.dex" "$MODPATH/bin/cdpd.dex" 2>/dev/null
+  cp -f "$_OLD_MAIN/system/etc/fontbridge_native.version" "$MODPATH/system/etc/fontbridge_native.version" 2>/dev/null
+  cp -f "$_OLD_MAIN/system/etc/fontbridge_native.conf" "$MODPATH/system/etc/fontbridge_native.conf" 2>/dev/null
+  chmod 755 "$MODPATH/native-service.sh" 2>/dev/null
+fi
+# Clean only known developer/test artifacts; never broad-delete user files.
+for _fb_art in ku1.png top.png ui2.png x1.png y1.png y2.png y3.png y4.png y5.png z1.png; do
+  rm -f "/data/local/tmp/$_fb_art" 2>/dev/null
+done
+find /data/local/tmp -maxdepth 1 -type f -name 'porsche-font-full.zip.tmp.*' -mmin +60 -exec rm -f {} \; 2>/dev/null
+# Do not carry over the legacy skip_mount flag: the module now relies on the
+# root manager mounting its system/etc overlay and on Zygisk Next loading its
+# bundled zygisk/ libraries.
+rm -f "$MODPATH/skip_mount" 2>/dev/null
+# WebUI icons are written by adapt.sh at runtime. webroot on the mounted
+# module is read-only, so serve icons from a writable symlink instead of
+# transferring base64 through the JS bridge.
+mkdir -p "$LIBROOT/adapt/icons/png" 2>/dev/null
+rm -rf "$MODPATH/webroot/icons" 2>/dev/null
+ln -sfn "$LIBROOT/adapt/icons/png" "$MODPATH/webroot/icons" 2>/dev/null
 [ -f "$MODPATH/common.sh" ] && . "$MODPATH/common.sh"
 
 # 卸载后必须重启：同一 boot_id 内禁止重新安装

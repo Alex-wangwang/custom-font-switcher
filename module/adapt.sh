@@ -16,16 +16,20 @@ GOOGLE="$AROOT/google"
 PROFILES="$THIRD/profiles"
 LOCAL="$THIRD/local"
 SCAN="$THIRD/scan"
+NATIVE="$THIRD/native"
+WEBVIEW_DIR="$THIRD/webview"
 CONFIG="$AROOT/config.conf"
 ADAPT_SERVER="${ADAPT_SERVER:-https://fontadapt-api.2188366745q.workers.dev}"
 ADAPT_MANIFEST="${ADAPT_MANIFEST:-https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/manifest.json}"
+WEBVIEW_ALIYUN="${WEBVIEW_ALIYUN:-https://fontadapt-prod.oss-cn-hangzhou.aliyuncs.com/fontadapt/webview/community.json}"
+WEBVIEW_WORKER="${WEBVIEW_WORKER:-https://fontadapt-api.2188366745q.workers.dev/v1/webview/manifest}"
 PM="${PM:-pm}"
 AM="${AM:-am}"
 
 CORE_RE='^(android|android\..*|com\.android\.systemui|com\.android\.packageinstaller|com\.google\.android\.packageinstaller|.*\.overlay(\..*)?)$'
 GOOGLE_RE='^(com\.google\.android\..*|com\.android\.vending|com\.android\.chrome)$'
 
-mkdir -p "$PROFILES" "$LOCAL" "$SCAN" 2>/dev/null
+mkdir -p "$PROFILES" "$LOCAL" "$SCAN" "$NATIVE" "$WEBVIEW_DIR" 2>/dev/null
 
 pkg_ok() {
   case "$1" in ''|*[!a-zA-Z0-9._]*) return 1 ;; esac
@@ -277,6 +281,89 @@ cmd_sync_manifest() {
   echo "OK：已更新社区清单"
 }
 
+cmd_webview_sync() {
+  mkdir -p "$WEBVIEW_DIR" 2>/dev/null
+  _ali="$WEBVIEW_DIR/aliyun.json.tmp.$$"
+  _r2="$WEBVIEW_DIR/r2.json.tmp.$$"
+  _tmp="$WEBVIEW_DIR/community.json.tmp.$$"
+  _src=""
+  _now=$(date +%s 2>/dev/null || echo 0)
+  # Aliyun is the fast mirror, with a 3 second limit. The Cloudflare Worker
+  # is the R2-backed source; query it in parallel and prefer the newer list,
+  # so an out-of-date OSS mirror cannot hide an admin/module downlist.
+  curl -fsSL --connect-timeout 2 --max-time 3 -A "FontAdapt/1.0" \
+      "$WEBVIEW_ALIYUN?t=$_now" -o "$_ali" 2>/dev/null &
+  _pa=$!
+  curl -fsSL --connect-timeout 3 --max-time 8 -A "FontAdapt/1.0" \
+      "$WEBVIEW_WORKER?t=$_now" -o "$_r2" 2>/dev/null &
+  _pr=$!
+  wait "$_pa" 2>/dev/null
+  wait "$_pr" 2>/dev/null
+  _oa=0; grep -q '"entries"' "$_ali" 2>/dev/null && _oa=1
+  _or=0; grep -q '"entries"' "$_r2" 2>/dev/null && _or=1
+  if [ "$_oa" = 1 ] && [ "$_or" = 1 ]; then
+    _ta=$(sed -n 's/.*"updatedAt":"\([^"]*\)".*/\1/p' "$_ali" 2>/dev/null | head -n1)
+    _tr=$(sed -n 's/.*"updatedAt":"\([^"]*\)".*/\1/p' "$_r2" 2>/dev/null | head -n1)
+    if awk -v a="$_ta" -v b="$_tr" 'BEGIN{exit !(b>a)}'; then
+      cp -f "$_r2" "$_tmp" 2>/dev/null; _src="r2"
+    else
+      cp -f "$_ali" "$_tmp" 2>/dev/null; _src="aliyun"
+    fi
+  elif [ "$_oa" = 1 ]; then
+    cp -f "$_ali" "$_tmp" 2>/dev/null; _src="aliyun"
+  elif [ "$_or" = 1 ]; then
+    cp -f "$_r2" "$_tmp" 2>/dev/null; _src="r2"
+  else
+    rm -f "$_ali" "$_r2" "$_tmp" 2>/dev/null
+    echo "同步失败"
+    return 1
+  fi
+  rm -f "$_ali" "$_r2" 2>/dev/null
+  mv -f "$_tmp" "$WEBVIEW_DIR/community.json" 2>/dev/null || return 1
+  chmod 644 "$WEBVIEW_DIR/community.json" 2>/dev/null
+  echo "OK:$_src"
+}
+
+cmd_webview_manifest() {
+  [ -f "$WEBVIEW_DIR/community.json" ] && cat "$WEBVIEW_DIR/community.json"
+}
+
+cmd_webview_submit() {
+  _pkg="$1"; _kind="$2"; _name="$3"
+  pkg_ok "$_pkg" || return 1
+  [ "$_kind" = "whitelist" ] || _kind="exclude"
+  [ -n "$_name" ] || _name="$_pkg"
+  _name=$(printf '%s' "$_name" | tr -d '"\\' | cut -c1-120)
+  _json=$(printf '{"pkg":"%s","name":"%s","reason":"","kind":"%s"}' "$_pkg" "$_name" "$_kind")
+  curl -sS --connect-timeout 2 --max-time 3 -A "FontAdapt/1.0" -X POST "$ADAPT_SERVER/v1/webview/submit" \
+    -H 'Content-Type: application/json' \
+    -H "X-Device-Id: $(adapt_device)" \
+    --data-binary "$_json" 2>&1
+}
+
+cmd_webview_downvote() {
+  _pkg="$1"
+  pkg_ok "$_pkg" || return 1
+  _json=$(printf '{"pkg":"%s","reason":"用户申请下架"}' "$_pkg")
+  curl -sS --connect-timeout 2 --max-time 3 -A "FontAdapt/1.0" -X POST "$ADAPT_SERVER/v1/webview/downvote" \
+    -H 'Content-Type: application/json' \
+    -H "X-Device-Id: $(adapt_device)" \
+    --data-binary "$_json" 2>&1
+}
+
+cmd_webview_feedback() {
+  _pkg="$1"; _name="$2"; _msg="$3"
+  pkg_ok "$_pkg" || return 1
+  [ -n "$_msg" ] || return 1
+  _name=$(printf '%s' "$_name" | tr -d '"\\' | cut -c1-120)
+  _msg=$(printf '%s' "$_msg" | tr -d '"\\' | cut -c1-4000)
+  _json=$(printf '{"pkg":"%s","name":"%s","message":"%s"}' "$_pkg" "$_name" "$_msg")
+  curl -sS --connect-timeout 2 --max-time 3 -A "FontAdapt/1.0" -X POST "$ADAPT_SERVER/v1/webview/feedback" \
+    -H 'Content-Type: application/json' \
+    -H "X-Device-Id: $(adapt_device)" \
+    --data-binary "$_json" 2>&1
+}
+
 cmd_cleanup() {
   # 线上已经不存在（removed / delisted / 已失效）的 profiles 条目，
   # 从 profiles/ 移回 local/；这样删除/下架后不会留下“社区适配”幽灵。
@@ -460,6 +547,97 @@ cmd_labels() {
   CLASSPATH="$MODDIR/tools/appquery.dex" app_process /system/bin com.fontswitcher.appquery.Main "$@" 2>/dev/null
 }
 
+# Native engine scanner for the Native takeover profile. It only observes
+# processes/logs; it never changes app files.
+cmd_native_scan() {
+  _pkg="$1"
+  pkg_ok "$_pkg" || { echo "bad package"; return 1; }
+  _ver=$(pkg_version "$_pkg")
+  [ -n "$_ver" ] || _ver=1
+  _engines=""
+  _libs=""
+  _procs=""
+  _fonts=""
+  _add_item() {
+    case "$1" in
+      engines) _engines="${_engines:+$_engines,}$2" ;;
+      libs) _libs="${_libs:+$_libs,}$2" ;;
+      procs) _procs="${_procs:+$_procs,}$2" ;;
+      fonts) _fonts="${_fonts:+$_fonts,}$2" ;;
+    esac
+  }
+  _pids=$(ps -A 2>/dev/null | grep -E "[[:space:]]${_pkg}(:|$)" | awk '{print $2}')
+  for _pid in $_pids; do
+    _proc=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null | awk '{print $1}')
+    [ -n "$_proc" ] || _proc="$_pkg"
+    _add_item procs "$_proc"
+    _mapsf="/proc/$_pid/maps"
+    [ -r "$_mapsf" ] || continue
+    grep -q 'libskyline\.so' "$_mapsf" 2>/dev/null && { _add_item engines skyline; _add_item libs libskyline.so; }
+    grep -q 'libflutter\.so' "$_mapsf" 2>/dev/null && { _add_item engines flutter; _add_item libs libflutter.so; }
+    grep -q 'libxwebcore\.so' "$_mapsf" 2>/dev/null && { _add_item engines xweb; _add_item libs libxwebcore.so; }
+    grep -qE 'libwebviewchromium|libmonochrome' "$_mapsf" 2>/dev/null && { _add_item engines system_webview; _add_item libs webview-chromium; }
+    _mf=$(grep -oE '/[^ ]+\.(ttf|otf|ttc)' "$_mapsf" 2>/dev/null | sort -u | head -n 40)
+    for _f in $_mf; do
+      case "$_f" in /system/fonts/*|/product/fonts/*) continue ;; esac
+      _add_item fonts "$_f"
+    done
+  done
+  # Native redirect hits are useful even when the process is gone by scan time.
+  if [ -n "$_pids" ]; then
+    _redir=$(timeout 3 logcat -d -t 600 2>/dev/null | grep 'FontBridgeNative: redirect:' | sed 's/^.*redirect: //' | sort -u | tail -n 40)
+    for _f in $_redir; do
+      case "$_f" in
+        /system/fonts/*|/product/fonts/*) continue ;;
+        *.ttf|*.otf|*.ttc) _add_item fonts "$_f" ;;
+      esac
+    done
+  fi
+  _dedupe() {
+    printf '%s' "$1" | tr ',' '\n' | awk 'NF && !seen[$0]++ { printf "%s%s", (n++ ? "," : ""), $0 }'
+  }
+  _engines=$(_dedupe "$_engines")
+  _libs=$(_dedupe "$_libs")
+  _procs=$(_dedupe "$_procs")
+  _fonts=$(_dedupe "$_fonts")
+  if [ -z "$_engines" ]; then _engines="native"; fi
+  _mode="native_font_manager"
+  case "$_engines" in *skyline*|*flutter*) _mode="native_asset_hook,flutter_webview" ;; esac
+  case "$_engines" in *xweb*) _mode="$_mode,xweb_debug" ;; esac
+  case "$_engines" in *system_webview*) _mode="$_mode,system_webview" ;; esac
+  _status="partial"
+  case "$_engines" in *skyline*|*flutter*) _status="partial" ;; *) [ -n "$_fonts" ] && _status="covered" ;; esac
+  [ -n "$_pids" ] || _status="partial"
+  _jesc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  _json() {
+    _x="$1"; _arr=""
+    _oldifs=$IFS; IFS=,; _n=0
+    for _i in $_x; do
+      [ "$_n" -lt 40 ] || break
+      _arr="${_arr:+$_arr,}\"$(_jesc "$_i")\""
+      _n=$((_n + 1))
+    done
+    IFS=$_oldifs
+    printf '[%s]' "$_arr"
+  }
+  _out="$NATIVE/$_pkg.json"
+  {
+    printf '{"pkg":"%s","versionCode":%s,"kind":"native","engine":' "$(_jesc "$_pkg")" "$_ver"
+    _json "$_engines"; printf ',"libs":'
+    _json "$_libs"; printf ',"processPatterns":'
+    _json "$_procs"; printf ',"fontPaths":'
+    _json "$_fonts"; printf ',"mode":"%s","hookLevel":"%s","status":"%s","updatedAt":"%s"}\n' \
+      "$(_jesc "$_mode")" "$(_jesc "$_mode")" "$_status" "$(date '+%Y-%m-%d %H:%M:%S')"
+  } > "$_out" 2>/dev/null
+  cat "$_out"
+}
+
+cmd_native_list() {
+  for _f in "$NATIVE"/*.json; do
+    [ -f "$_f" ] && cat "$_f" && echo
+  done
+}
+
 case "${1:-}" in
   list) cmd_list "${2:-all}" ;;
   status) cmd_status "$2" ;;
@@ -480,12 +658,19 @@ case "${1:-}" in
   reconcile) cmd_reconcile ;;
   cleanup) cmd_cleanup ;;
   sync) cmd_sync_manifest ;;
+  webview-sync) cmd_webview_sync ;;
+  webview-manifest) cmd_webview_manifest ;;
+  webview-submit) cmd_webview_submit "$2" "$3" "$4" ;;
+  webview-downvote) cmd_webview_downvote "$2" ;;
+  webview-feedback) cmd_webview_feedback "$2" "$3" "$4" ;;
   vote) cmd_vote "$2" "$3" ;;
   manifest) [ -f "$THIRD/manifest.json" ] && cat "$THIRD/manifest.json" ;;
   config-get) server_url ;;
   device-get) adapt_device ;;
   manifest-get) manifest_url ;;
   scan-log) cmd_scan_log "$2" ;;
+  native-scan) cmd_native_scan "$2" ;;
+  native-list) cmd_native_list ;;
   config) cmd_config "$2" "$3" ;;
   *) echo "usage: adapt.sh list [all|adapted|unadapted] | status <pkg> | set <pkg> on|off | save <pkg> <families> <paths> [version] [source] | remove <pkg> | scan <pkg> | scan-log <pkg> | google | config [set URL]"; exit 2 ;;
 esac
